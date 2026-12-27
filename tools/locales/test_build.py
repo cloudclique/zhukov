@@ -140,6 +140,9 @@ class BuildTests(unittest.TestCase):
                     page = (root / step / 'index.html').read_text('utf8')
                     self.assertIn(f'data-step="{step}"', page)
                     self.assertIn(f'href="/{code}/basket/"', page)
+                    for field in ('order', 'shop-count'):
+                        self.assertEqual(page.count(f'id="{field}"'), 1)
+                    self.assertRegex(page, r'href="/basket/basket\.[a-f0-9]{12}\.css\?v=')
                     self.assertRegex(page, r'src="/basket/basket\.[a-f0-9]{12}\.js\?v=')
                 upload = (root / 'upload/index.html').read_text('utf8')
                 for field in ('paid-input', 'adult-input', 'collection-price', 'sale-price'):

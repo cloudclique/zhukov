@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/language.css?v=6">
     <link rel="stylesheet" href="/media-access.css?v=5">
     <link rel="stylesheet" href="/basket/basket.css?v=3">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <script src="/site-components.js?v=53"></script>
@@ -18,12 +19,14 @@
 <body class="editorial-body">
     <div id="site-header-slot"></div>
     <main id="app-content" class="shop-page" data-step="basket">
-        <nav class="shop-steps" aria-label="Order">
-            <a href="/basket/" aria-current="page">Basket</a>
-            <span aria-hidden="true">→</span>
-            <span>Payment</span>
-        </nav>
-        <h1>Basket</h1>
+        <div class="shop-intro">
+            <h1>Basket<span id="shop-count" aria-hidden="true"></span></h1>
+            <nav class="shop-steps" aria-label="Order">
+                <a href="/basket/" aria-current="page">Basket</a>
+                <span class="step-line" aria-hidden="true"></span>
+                <span>Payment</span>
+            </nav>
+        </div>
         <div id="order" aria-live="polite" aria-busy="true"></div>
         <a class="shop-return" href="/photoshoots/">← <span>Photoshoots</span></a>
     </main>
