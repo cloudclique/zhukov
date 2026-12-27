@@ -9,21 +9,24 @@
     <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
     <link rel="stylesheet" href="/language.css?v=6">
     <link rel="stylesheet" href="/media-access.aa307e7e2a15.css?v=5">
-    <link rel="stylesheet" href="/basket/basket.7c177081e60e.css?v=3">
+    <link rel="stylesheet" href="/basket/basket.1b46ea76bfbd.css?v=3">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <script src="/site-components.79cd0080a9cc.js?v=53"></script>
-    <script type="module" src="/basket/basket.3e6b5151aae6.js?v=3"></script>
+    <script type="module" src="/basket/basket.39e8c37d6237.js?v=3"></script>
 </head>
 <body class="editorial-body">
     <div id="site-header-slot"></div>
     <main id="app-content" class="shop-page" data-step="payment">
-        <nav class="shop-steps" aria-label="Order">
-            <a href="/basket/" class="previous-step">Basket</a>
-            <span aria-hidden="true">→</span>
-            <span aria-current="page">Payment</span>
-        </nav>
-        <h1>Payment</h1>
+        <div class="shop-intro">
+            <h1>Payment<span id="shop-count" aria-hidden="true"></span></h1>
+            <nav class="shop-steps" aria-label="Order">
+                <a href="/basket/" class="previous-step">Basket</a>
+                <span class="step-line" aria-hidden="true"></span>
+                <span aria-current="page">Payment</span>
+            </nav>
+        </div>
         <div id="order" aria-live="polite" aria-busy="true"></div>
         <a class="shop-return" href="/photoshoots/">← <span>Photoshoots</span></a>
     </main>

@@ -23,8 +23,8 @@ const PAGE_ASSETS = {
     ],
     '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
     '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.e8c514e2e46c.js?v=3.3'],
-    '/basket/': ['/basket/basket.7c177081e60e.css?v=3', '/basket/basket.3e6b5151aae6.js?v=3', '/collection-shop.js?v=3'],
-    '/payment/': ['/basket/basket.7c177081e60e.css?v=3', '/basket/basket.3e6b5151aae6.js?v=3', '/collection-shop.js?v=3'],
+    '/basket/': ['/basket/basket.1b46ea76bfbd.css?v=3', '/basket/basket.39e8c37d6237.js?v=3', '/collection-shop.js?v=3'],
+    '/payment/': ['/basket/basket.1b46ea76bfbd.css?v=3', '/basket/basket.39e8c37d6237.js?v=3', '/collection-shop.js?v=3'],
     '/upload/': ['/upload/upload.css?v=29', '/photoshoots/set-cover.css?v=1', '/photoshoots/set-cover.js?v=1', '/upload/upload.js?v=33', '/cloudflare-storage.js'],
     '/moodboard/': ['/moodboard/moodboard.css?v=63', '/moodboard/moodboard.js?v=2.6', '/cloudflare-storage.js'],
     '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.js?v=4']

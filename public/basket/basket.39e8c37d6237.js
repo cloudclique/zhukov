@@ -7,6 +7,7 @@ import { registerSiteServiceWorker } from '../site-cache.js';
 registerSiteServiceWorker();
 const auth = getAuth(app);
 const order = document.getElementById('order');
+const quantity = document.getElementById('shop-count');
 const review = document.getElementById('app-content').dataset.step === 'payment';
 const tr = value => window.zhLocale.text(value);
 let generation = 0;
@@ -14,6 +15,7 @@ let renderedUser;
 
 function resetOrder() {
     order.replaceChildren();
+    quantity.textContent = '';
     order.inert = false;
     delete order.dataset.filled;
     order.setAttribute('aria-busy', 'false');
@@ -27,13 +29,21 @@ function element(parent, name, style, text) {
     return node;
 }
 
+// The set cover is a separate public image, not one of the purchased files.
+// Older sets can use a public thumbnail. Never request a paid original here.
+const publicPrefix = collectionApi + 'free/';
+function publicImage(url) {
+    return typeof url === 'string' && url.startsWith(publicPrefix) &&
+        /^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:_thumb)?\.webp$/.test(url.slice(publicPrefix.length));
+}
+
 async function load(id, user) {
     try {
         const data = (await getDocFromServer(doc(db, 'photo_sets', id))).data();
         const sale = offerFor(data);
         if (!sale || auth.currentUser !== user) return { id };
         const item = { id, sale, name: data.categoryName || tr('Photoshoot'),
-            cover: data.thumbUrls?.[sale.cover] || sale.cover,
+            covers: [data.setCoverUrl, data.thumbUrls?.[sale.cover], sale.cover].filter(publicImage),
             adult: sale.adult };
         if (review) {
             const response = await fetch(collectionApi + 'access', {
@@ -51,34 +61,51 @@ async function load(id, user) {
     } catch { return { id }; }
 }
 
-function showLine(container, item, user, covers) {
+function showCover(row, item, images, href) {
+    const link = element(row, href ? 'a' : 'span', 'shop-cover');
+    if (!href) return;
+    link.href = href;
+    link.setAttribute('aria-label', item.name);
+    link.tabIndex = -1;
+    const urls = [...new Set(item.covers)];
+    if (!urls.length) return;
+    const src = urls.shift();
+    const img = images.get(src) || new Image();
+    images.delete(src);
+    img.alt = '';
+    img.loading = row.previousElementSibling ? 'lazy' : 'eager';
+    img.decoding = 'async';
+    img.width = 3;
+    img.height = 2;
+    img.onerror = () => {
+        if (urls.length) img.src = urls.shift();
+        else img.remove();
+    };
+    if (img.src !== src) img.src = src;
+    link.append(img);
+}
+
+function showLine(container, item, user, images) {
     const row = element(container, 'article', 'shop-row');
-    const { id, sale, name, cover } = item;
-    if (sale && cover.startsWith(collectionApi)) {
-        const img = covers.get(cover) || new Image();
-        covers.delete(cover);
-        img.alt = '';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.width = 4;
-        img.height = 5;
-        if (img.src !== cover) img.src = cover;
-        row.append(img);
-    } else element(row, 'span', 'shop-placeholder');
+    const { id, sale, name } = item;
+    const href = sale && window.zhLocale.path('/photoshoots/gallery.html?id=' + encodeURIComponent(id));
+    showCover(row, item, images, href);
     const info = element(row, 'div', 'shop-info');
     if (sale) {
+        const link = element(info, 'a', 'shop-name', name);
+        link.translate = false;
+        link.href = href;
         const detail = element(info, 'div', 'shop-meta');
         if (item.adult) {
             const badge = element(detail, 'span', 'shop-rating', '18+');
             badge.title = item.verified ? tr('Age verified') : tr('Adult verification required');
         }
         element(detail, 'span', '', tr('Photographs') + ' / ' + String(sale.count).padStart(2, '0'));
-        const link = element(info, 'a', 'shop-name', name);
-        link.translate = false;
-        link.href = window.zhLocale.path('/photoshoots/gallery') + '?id=' + encodeURIComponent(id);
     } else element(info, 'p', 'shop-detail', tr('Collection unavailable'));
     if (!review) {
         const remove = element(info, 'button', 'shop-remove', tr('Remove'));
+        remove.type = 'button';
+        remove.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>');
         if (name) remove.setAttribute('aria-label', tr('Remove') + ' · ' + name);
         remove.onclick = () => {
             try {
@@ -139,6 +166,7 @@ async function render() {
     const covers = new Map(Array.from(order.querySelectorAll('img'), img => [img.src, img]));
     resetOrder();
     order.dataset.filled = '';
+    if (!review) quantity.textContent = '(' + items.length + ')';
     const lines = element(order, 'div', 'shop-lines');
     const summary = element(order, 'section', 'shop-summary');
     element(summary, 'h2', '', tr('Order summary'));
@@ -201,5 +229,5 @@ onAuthStateChanged(auth, async user => {
 window.addEventListener('storage', event => {
     if (auth.currentUser && (!event.key || event.key === basketKey(auth.currentUser))) render();
 });
-window.addEventListener('pagehide', () => { generation++; order.replaceChildren(); });
+window.addEventListener('pagehide', () => { generation++; resetOrder(); });
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });
