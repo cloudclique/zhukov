@@ -54,11 +54,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Only the private collections service can change access. A CSS blur
     // or a local change to the URL must never grant a clear preview.
     const tr = value => window.zhLocale?.text(value) || value;
+    async function legacySample(url) {
+        const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
+        if (!response.ok || response.headers.get('Content-Type') !== 'image/webp') throw Error();
+        const img = await createImageBitmap(await response.blob());
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 8;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, 8, 8);
+            const rgb = ctx.getImageData(0, 0, 8, 8).data;
+            const sample = Array.from(rgb, (v, i) => i % 4 === 3 ? '' : v.toString(16).padStart(2, '0')).join('');
+            return { url, setId: categoryId, ratio: img.width / img.height, sample };
+        } finally { img.close(); }
+    }
+
     function addAccessButton(wrapper, url) {
         const root = CLOUDFLARE_WORKER_URL + '/collections/v1/';
-        if (categoryId === 'single-shots' || !url.startsWith(root)) return;
-        const path = url.slice(root.length);
-        if (!/^(paid|free)\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.webp$/.test(path)) return;
+        if (/^(single-shots|moodboard_images)$/i.test(categoryId) || !url.startsWith(CLOUDFLARE_WORKER_URL + '/')) return;
+        const path = url.startsWith(root) ? url.slice(root.length) : '';
+        const legacy = /^(?!moodboard)[A-Za-z0-9._-]+\.(webp|jpe?g)$/i.test(url.slice(CLOUDFLARE_WORKER_URL.length + 1));
+        if (!legacy && !/^(paid|free)\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.webp$/.test(path)) return;
         const paid = path.startsWith('paid/');
         const control = document.createElement('button');
         control.type = 'button';
@@ -130,10 +147,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     modal.showModal();
                 });
                 if (!accepted || auth.currentUser !== user) return;
+                const source = legacy ? await legacySample(url) : { path };
+                if (auth.currentUser !== user) return;
                 const response = await fetch(root + 'visibility', {
                     method: 'POST', redirect: 'error', cache: 'no-store',
                     headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ path, visibility: paid ? 'free' : 'paid', publicSafe: paid,
+                    body: JSON.stringify({ ...source, visibility: paid ? 'free' : 'paid', publicSafe: paid,
                         price: data.sale?.price || Math.round(price.valueAsNumber * 100) })
                 });
                 if (!response.ok) throw Error();
