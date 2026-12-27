@@ -1,3 +1,4 @@
+import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -166,6 +167,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
+        lightboxImg.dataset.collection = categoryId || '';
         lightboxImg.src = targetSrc;
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();
@@ -384,9 +386,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Independent reads can overlap. Apply ordering and visibility rules below.
             const [singleSnap, orderDoc, setsSnap] = await Promise.all([
-                getDocs(collection(db, 'single_shots')),
-                getDoc(doc(db, 'settings', 'single_shots_order')).catch(() => null),
-                getDocs(collection(db, 'photo_sets'))
+                galleryDocuments('single_shots', isAdmin),
+                readOrder(isAdmin),
+                galleryDocuments('photo_sets', isAdmin)
             ]);
             if (currentReqId !== loadPhotosReqId) return;
             const singleUrls = [];
@@ -420,9 +422,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             // Sort by custom order or newest to oldest
-            const customOrder = (orderDoc && orderDoc.exists() && Array.isArray(orderDoc.data().order)) ? orderDoc.data().order : [];
-            const orderMap = new Map();
-            customOrder.forEach((url, idx) => orderMap.set(url, idx));
+            const orderMap = await positions(orderDoc, singleItems, isAdmin);
 
             singleItems.sort((a, b) => {
                 const idxA = orderMap.has(a.url) ? orderMap.get(a.url) : -1;

@@ -1,3 +1,4 @@
+import { galleryDocuments, pickerSets } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, onSnapshot, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
@@ -4057,8 +4058,8 @@ document.addEventListener('DOMContentLoaded', () => {
             let allPhotos = [];
 
             const [singleSnap, setsSnap] = await Promise.all([
-                getDocs(collection(db, 'single_shots')),
-                getDocs(collection(db, 'photo_sets'))
+                galleryDocuments('single_shots', currentIsAdmin),
+                pickerSets(currentIsAdmin)
             ]);
             singleSnap.forEach(docSnap => {
                 const data = docSnap.data();

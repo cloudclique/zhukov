@@ -460,3 +460,24 @@
 @media (min-width: 769px) {
     .input-example { display: none; }
 }
+
+#sale-options { margin-top: 1.25rem; }
+#sale-options[hidden], .upload-choice[hidden] { display: none; }
+.upload-preview { width: 100px; margin: 0; }
+.upload-preview img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.upload-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: 5px;
+    padding: 5px;
+    background: #191919;
+    color: #fff;
+    font: 600 12px/1.3 Inter, sans-serif;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.upload-choice:has(:checked) { background: #e0efe0; color: #102616; }
+.upload-choice input { accent-color: #18371e; flex-shrink: 0; }
+#access-count { font-weight: 600; }

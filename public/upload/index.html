@@ -6,16 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZHUKOV — Upload Portal</title>
     <link rel="stylesheet" href="/styles.css?v=75">
-    <link rel="stylesheet" href="/upload/upload.css?v=27">
+    <link rel="stylesheet" href="/upload/upload.css?v=28">
     <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
-    <link rel="modulepreload" href="/upload/upload.js?v=28">
+    <link rel="modulepreload" href="/upload/upload.js?v=29">
     <link rel="modulepreload" href="/firebase-config.js">
-    <link rel="stylesheet" href="/language.css?v=3">
-    <script src="/site-components.js?v=50"></script>
+    <link rel="stylesheet" href="/language.css?v=4">
+    <script src="/site-components.js?v=51"></script>
 </head>
 
 <body class="editorial-body">
@@ -33,6 +33,19 @@
             <span class="upload-kicker">STUDIO CMS / INGESTION</span>
             <h2 class="upload-title">UPLOAD EDITORIAL ASSETS</h2>
             <p class="upload-section-desc">Select master images to upload directly to studio cloud storage and catalog in Firestore.</p>
+
+            <div class="input-group">
+                <label class="checkbox-container">
+                    <input type="checkbox" id="paid-input">
+                    <span>Paid collection</span>
+                </label>
+                <div id="sale-options" hidden>
+                    <label class="input-label" for="collection-price">Collection price (EUR)</label>
+                    <input class="input-field" id="collection-price" type="number" min="0.01" max="99999.99" step="0.01" inputmode="decimal">
+                    <p class="checkbox-hint">Only the photos you mark as free will be visible to everyone. Existing photos keep their current access.</p>
+                    <p class="checkbox-hint" id="access-count" aria-live="polite"></p>
+                </div>
+            </div>
 
             <div class="upload-area" id="drop-zone">
                 <p>Drag & drop master files here or click to browse</p>
@@ -88,9 +101,9 @@
             <div class="input-group checkbox-group last">
                 <label class="checkbox-container">
                     <input type="checkbox" id="adult-input">
-                    <span>Mark as Sensitive Editorial Content (18+)</span>
+                    <span>Paid photos are for adults only (18+)</span>
                 </label>
-                <p class="checkbox-hint">If selected, all uploaded images in this batch will be tagged as 18+ and age-gated.</p>
+                <p class="checkbox-hint">Only select non-explicit photos for free previews. Adult photos must be locked.</p>
             </div>
 
             <button id="upload-btn" class="vogue-solid-btn" style="width:100%; border:none; cursor:pointer;" disabled>UPLOAD ASSETS &rarr;</button>
@@ -102,7 +115,7 @@
     <div id="site-footer-slot"></div>
 
     <!-- Import Firebase modules and our custom upload script -->
-    <script type="module" src="/upload/upload.js?v=28"></script>
+    <script type="module" src="/upload/upload.js?v=29"></script>
 </body>
 
 </html>

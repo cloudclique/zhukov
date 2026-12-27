@@ -2245,3 +2245,12 @@ window.alert = function (message) {
     }
 };
 
+
+// Discourage casual saving of display copies. The media server protects the files.
+for (const event of ['contextmenu', 'dragstart']) {
+    document.addEventListener(event, e => {
+        if (e.target instanceof HTMLImageElement && !e.target.closest('#canvas-world, [draggable="true"]')) {
+            e.preventDefault();
+        }
+    });
+}

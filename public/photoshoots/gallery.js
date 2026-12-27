@@ -1,11 +1,12 @@
+import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { doc, getDoc, getDocFromServer, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
 import { createMasonry } from "./masonry.js";
-import { deleteFromCloudflare } from "../cloudflare-storage.js";
+import { deleteFromCloudflare, CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
 
 // --- CONFIGURATION ---
@@ -50,6 +51,101 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } catch (e) { }
     const urlParams = new URLSearchParams(window.location.search);
+    // Only the private collections service can change access. A CSS blur
+    // or a local change to the URL must never grant a clear preview.
+    const tr = value => window.zhLocale?.text(value) || value;
+    function addAccessButton(wrapper, url) {
+        const root = CLOUDFLARE_WORKER_URL + '/collections/v1/';
+        if (categoryId === 'single-shots' || !url.startsWith(root)) return;
+        const path = url.slice(root.length);
+        if (!/^(paid|free)\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.webp$/.test(path)) return;
+        const paid = path.startsWith('paid/');
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.className = 'photo-admin-btn access-choice';
+        control.textContent = paid ? tr('Paid') : tr('Free');
+        control.title = paid ? tr('Make free') : tr('Make paid');
+        control.setAttribute('aria-label', control.textContent + ' — ' + control.title);
+        control.addEventListener('click', async event => {
+            event.stopPropagation();
+            if (control.disabled || !isAdmin || !auth.currentUser) return;
+            control.disabled = true;
+            const user = auth.currentUser;
+            try {
+                const snapshot = await getDocFromServer(doc(db, 'photo_sets', categoryId));
+                const data = snapshot.data();
+                if (!data?.urls?.includes(url)) throw Error();
+                if (paid && (data.isAdult || data.adultUrls?.includes(url))) {
+                    alert(tr('Adult photos must stay paid.'));
+                    return;
+                }
+                const modal = document.createElement('dialog');
+                modal.className = 'media-modal';
+                modal.setAttribute('aria-labelledby', 'access-heading');
+                const heading = document.createElement('h2');
+                heading.id = 'access-heading';
+                heading.textContent = paid ? tr('Make free') : tr('Make paid');
+                const details = document.createElement('p');
+                details.textContent = paid ? tr('Anyone with the new link can see the photo. The archive setting stays the same.') :
+                    tr('The old clear link will stop working. Previously saved copies cannot be recalled. Checkout is currently off.');
+                const form = document.createElement('form');
+                form.method = 'dialog';
+                form.append(heading, details);
+                const price = document.createElement('input');
+                if (!paid && !data.sale) {
+                    const label = document.createElement('label');
+                    label.textContent = tr('Collection price in EUR');
+                    price.type = 'number';
+                    price.step = '0.01';
+                    price.min = '0.01';
+                    price.max = '99999.99';
+                    price.required = true;
+                    price.inputMode = 'decimal';
+                    label.append(price);
+                    form.append(label);
+                } else if (paid) {
+                    const label = document.createElement('label');
+                    const safe = document.createElement('input');
+                    safe.type = 'checkbox';
+                    safe.required = true;
+                    label.append(safe, tr('I confirm this photo is suitable for all ages.'));
+                    form.append(label);
+                }
+                const cancel = document.createElement('button');
+                cancel.type = 'button';
+                cancel.textContent = tr('Cancel');
+                cancel.onclick = () => modal.close();
+                const save = document.createElement('button');
+                save.type = 'submit';
+                save.value = 'save';
+                save.textContent = heading.textContent;
+                const actions = document.createElement('div');
+                actions.className = 'media-buttons';
+                actions.append(cancel, save);
+                form.append(actions);
+                modal.append(form);
+                document.body.append(modal);
+                const accepted = await new Promise(resolve => {
+                    modal.onclose = () => { resolve(modal.returnValue === 'save'); modal.remove(); };
+                    modal.showModal();
+                });
+                if (!accepted || auth.currentUser !== user) return;
+                const response = await fetch(root + 'visibility', {
+                    method: 'POST', redirect: 'error', cache: 'no-store',
+                    headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path, visibility: paid ? 'free' : 'paid', publicSafe: paid,
+                        price: data.sale?.price || Math.round(price.valueAsNumber * 100) })
+                });
+                if (!response.ok) throw Error();
+                for (const key of ['gallery', 'photoshoots', 'archived']) invalidateCache(key);
+                await loadGallery();
+            } catch {
+                alert(tr('Could not change access. Refresh the gallery and try again.'));
+            } finally { control.disabled = false; }
+        });
+        wrapper.append(control);
+    }
+
     const categoryId = urlParams.get('id');
     const fromArchived = urlParams.get('from') === 'archived' || (typeof document !== 'undefined' && document.referrer && document.referrer.includes('archived'));
     let showArchived = false;
@@ -149,6 +245,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
+        lightboxImg.dataset.collection = categoryId || '';
         lightboxImg.src = targetSrc;
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();
@@ -371,8 +468,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 const [singleSnap, orderDoc] = await Promise.all([
-                    getDocs(collection(db, 'single_shots')),
-                    getDoc(doc(db, 'settings', 'single_shots_order')).catch(() => null)
+                    galleryDocuments('single_shots', isAdmin),
+                    readOrder(isAdmin)
                 ]);
                 if (currentReqId !== loadGalleryReqId) return;
                 categoryName = (orderDoc && orderDoc.exists() && (orderDoc.data().categoryName || orderDoc.data().name))
@@ -398,9 +495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 // Apply custom order if saved, falling back to newest to oldest
-                const customOrder = (orderDoc && orderDoc.exists() && Array.isArray(orderDoc.data().order)) ? orderDoc.data().order : [];
-                const orderMap = new Map();
-                customOrder.forEach((url, idx) => orderMap.set(url, idx));
+                const orderMap = await positions(orderDoc, singleItems, isAdmin);
 
                 singleItems.sort((a, b) => {
                     const idxA = orderMap.has(a.url) ? orderMap.get(a.url) : -1;
@@ -1105,6 +1200,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 confirmBtn.addEventListener('click', async () => {
                     const targetSetId = selectEl.value;
                     if (!targetSetId) return;
+                    if (urls.some(url => url.includes('/collections/v1/'))) {
+                        alert('Protected photos are linked to their original collection and cannot be moved.');
+                        return;
+                    }
 
                     confirmBtn.disabled = true;
                     confirmBtn.innerText = 'Moving...';
@@ -1163,7 +1262,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 const newDoc = {
                                     url: photoUrl,
                                     date: new Date().toISOString(),
-                                    isAdult: false
+                                    isAdult: false,
+                                    archived: false
                                 };
                                 if (meta.thumbUrl) newDoc.thumbUrl = meta.thumbUrl;
                                 if (meta.aspectRatio) newDoc.aspectRatio = meta.aspectRatio;
@@ -1175,7 +1275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 if (orderSnap && orderSnap.exists()) {
                                     const currentOrder = Array.isArray(orderSnap.data().order) ? orderSnap.data().order : [];
                                     const newOrder = [...urls, ...currentOrder.filter(u => !urls.includes(u))];
-                                    await setDoc(orderRef, { order: newOrder }, { merge: true });
+                                    await saveOrder({ order: newOrder });
                                 }
                             } catch (orderErr) {
                                 console.warn("Could not update single_shots_order on move:", orderErr);
@@ -1415,7 +1515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                         const finalName = newVal || 'Single Shots';
                                         invalidateCache('photoshoots');
                                         invalidateCache('gallery');
-                                        await setDoc(doc(db, 'settings', 'single_shots_order'), { categoryName: finalName, name: finalName }, { merge: true });
+                                        await saveOrder({ categoryName: finalName, name: finalName });
                                         loadGallery();
                                     }
                                     return;
@@ -1787,7 +1887,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Save to Firestore immediately
                 try {
                     if (categoryId === 'single-shots') {
-                        await setDoc(doc(db, 'settings', 'single_shots_order'), { order: currentUrls }, { merge: true });
+                        await saveOrder({ order: currentUrls });
                     } else {
                         const docRef = doc(db, 'photo_sets', categoryId);
                         await setDoc(docRef, { urls: [...currentUrls].reverse() }, { merge: true });
@@ -2168,6 +2268,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         adminBar.appendChild(archivePhotoBtn);
                         adminBar.appendChild(delPhotoBtn);
                         wrapper.appendChild(adminBar);
+                        addAccessButton(wrapper, url);
 
                         // Archived indicator badge on photo card for admin
                         if (isAdmin && showArchived && isPhotoArchived) {
