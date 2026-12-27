@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZHUKOV — Gallery</title>
+    <link rel="stylesheet" href="/styles.css?v=75">
+    <link rel="stylesheet" href="/photoshoots/gallery.css?v=65">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
+    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://firestore.googleapis.com">
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
+    <link rel="modulepreload" href="/photoshoots/gallery.js?v=47">
+    <link rel="modulepreload" href="/firebase-config.js">
+    <link rel="stylesheet" href="/language.css?v=3">
+    <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="uk" href="https://zhukov.studio/ua/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="zh-Hans" href="https://zhukov.studio/cn/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="ja" href="https://zhukov.studio/jp/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="ko" href="https://zhukov.studio/ko/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="vi" href="https://zhukov.studio/vi/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="th" href="https://zhukov.studio/th/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="pt" href="https://zhukov.studio/pt/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="es" href="https://zhukov.studio/es/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/photoshoots/gallery.html">
+    <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/photoshoots/gallery.html">
+    <script src="/site-components.js?v=50"></script>
+</head>
+
+<body class="editorial-body">
+    <!-- Dynamic Site Header Slot -->
+    <div id="site-header-slot"></div>
+
+    <main id="app-content" class="vogue-gallery-main">
+        <div class="gallery-nav-breadcrumb">
+            <a href="/en/photoshoots/" class="vogue-back-link">&larr; RETURN TO PHOTOSHOOTS</a>
+        </div>
+
+        <div class="gallery-header" id="gallery-header">
+            <!-- Populated by JS -->
+        </div>
+
+        <div id="loading-state" class="vogue-loading-state">Loading photoshoot editorial...</div>
+
+        <div class="masonry-grid" id="masonry-grid">
+            <!-- Images will be injected here by JS -->
+        </div>
+    </main>
+
+    <!-- Dynamic Site Footer Slot -->
+    <div id="site-footer-slot"></div>
+
+    <!-- Lightbox Modal with Editorial Fine-Art White Frame -->
+    <div id="lightbox" class="lightbox">
+        <span class="close" id="lightbox-close">&times;</span>
+        <div class="lightbox-frame" id="lightbox-frame">
+            <div class="lightbox-img-wrapper">
+                <img class="lightbox-content" id="lightbox-img" alt="Fullscreen View">
+            </div>
+            <div class="lightbox-caption-bar">
+                <span class="lightbox-author">STANISLAV ZHUKOV</span>
+                <span class="lightbox-set-name" id="lightbox-set-name">GALLERY</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gallery Script -->
+    <script type="module" src="/photoshoots/gallery.js?v=47"></script>
+</body>
+
+</html>

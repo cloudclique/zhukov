@@ -1,0 +1,462 @@
+/* ==========================================================================
+   ZHUKOV — Upload Portal (Vogue Editorial Magazine Style)
+   ========================================================================== */
+
+.vogue-upload-main {
+    background: #fafafa;
+    min-height: 80vh;
+    padding: 3rem 4vw 6rem 4vw;
+    max-width: 100% !important;
+    margin: 0 !important;
+}
+
+.vogue-auth-warning {
+    text-align: center;
+    padding: 6rem 2rem;
+    max-width: 600px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #ebebeb;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.03);
+}
+
+.auth-kicker {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: #b32d2e;
+    text-transform: uppercase;
+    display: inline-block;
+    margin-bottom: 0.8rem;
+}
+
+.vogue-auth-warning h2 {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 2.5rem;
+    font-weight: 400;
+    color: #000000;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+}
+
+.vogue-auth-warning p {
+    font-family: 'Inter', sans-serif;
+    color: #666666;
+    font-size: 0.95rem;
+}
+
+/* ── Upload Container Card ─────────────────────────────────────────────── */
+.upload-container {
+    max-width: 720px;
+    margin: 2rem auto;
+    padding: 3rem 2.5rem;
+    background: #ffffff;
+    border: 1px solid #ebebeb;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.04);
+    text-align: left;
+}
+
+.upload-kicker {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: #b32d2e;
+    text-transform: uppercase;
+    display: inline-block;
+    margin-bottom: 0.6rem;
+}
+
+.upload-title {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 2.4rem;
+    font-weight: 400;
+    color: #000000;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.5rem;
+}
+
+.upload-section-desc {
+    font-family: 'Inter', sans-serif;
+    color: #666666;
+    font-size: 0.92rem;
+    margin-bottom: 2.2rem;
+}
+
+.upload-area {
+    border: 1px dashed #cccccc;
+    background: #fafafa;
+    padding: 3rem 1.5rem;
+    text-align: center;
+    margin-bottom: 2rem;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.upload-area:hover,
+.upload-area.dragover {
+    border-color: #000000;
+    background: #f0f0f0;
+}
+
+.upload-area p {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.88rem;
+    letter-spacing: 0.08em;
+    color: #555555;
+    text-transform: uppercase;
+}
+
+#image-input {
+    display: none;
+}
+
+#preview-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 1.2rem;
+    justify-content: center;
+}
+
+.input-group {
+    margin-bottom: 1.4rem;
+}
+
+.input-group.last {
+    margin-bottom: 2rem;
+}
+
+.input-label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: #333333;
+    text-transform: uppercase;
+}
+
+.input-field {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    border: 1px solid #d4d4d4;
+    background: #ffffff;
+    color: #111111;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.9rem;
+    transition: border-color 0.2s ease;
+}
+
+.input-field:focus {
+    outline: none;
+    border-color: #000000;
+}
+
+/* ── Adult / Sensitive Content Box ── */
+.checkbox-group {
+    background: #fffafa;
+    border: 1px solid #fecaca;
+    padding: 1.2rem;
+    margin-bottom: 2rem;
+}
+
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    user-select: none;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: #b32d2e;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.checkbox-container input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #b32d2e;
+    cursor: pointer;
+}
+
+.checkbox-hint {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.78rem;
+    color: #777777;
+    margin-top: 0.4rem;
+    margin-left: 1.75rem;
+}
+
+#status-msg {
+    margin-top: 1.2rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.88rem;
+}
+
+.error { color: #b32d2e; font-weight: 600; }
+.success { color: #15803d; font-weight: 600; }
+
+@media (max-width: 480px) {
+    .upload-container {
+        padding: 2rem 1.25rem;
+    }
+}
+
+/* ==========================================================================
+   UPLOAD PORTAL — DARK MODE HARMONIZATION
+   ========================================================================== */
+
+/* ── Existing Set Info Badge & Locked Hint ── */
+.existing-set-badge {
+    margin-top: 0.5rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.76rem;
+    letter-spacing: 0.04em;
+    color: #166534;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    padding: 0.4rem 0.75rem;
+    display: inline-block;
+    border-radius: 2px;
+}
+
+.desc-locked-hint {
+    margin-top: 0.4rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    color: #6b7280;
+    font-style: italic;
+    letter-spacing: 0.02em;
+}
+
+.input-field:disabled {
+    background-color: #f5f5f5 !important;
+    color: #888888 !important;
+    border-color: #e5e5e5 !important;
+    cursor: not-allowed !important;
+    opacity: 0.85;
+}
+
+/* ── Full-Width Custom Category Dropdown ── */
+.dropdown-container {
+    position: relative;
+}
+
+.dropdown-container.is-open {
+    z-index: 110;
+}
+
+.input-with-toggle {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+}
+
+.input-with-toggle .input-field {
+    padding-right: 2.5rem;
+}
+
+.dropdown-toggle-btn {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 2.5rem;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: #777777;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease, transform 0.2s ease;
+    user-select: none;
+    z-index: 2;
+}
+
+.dropdown-toggle-btn:hover {
+    color: #000000;
+}
+
+.dropdown-toggle-btn.is-open {
+    transform: rotate(180deg);
+}
+
+.custom-category-dropdown {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    width: 100% !important;
+    max-height: 320px;
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid #d4d4d4;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
+    z-index: 100;
+    box-sizing: border-box;
+    padding: 0.3rem 0;
+}
+
+.custom-category-dropdown::-webkit-scrollbar {
+    width: 6px;
+}
+.custom-category-dropdown::-webkit-scrollbar-thumb {
+    background: #d1d5db;
+    border-radius: 3px;
+}
+
+/* Section Title / Mini Title */
+.dropdown-section-title {
+    padding: 0.55rem 0.9rem 0.35rem 0.9rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #888888;
+    background: #fafafa;
+    border-top: 1px solid #eeeeee;
+    border-bottom: 1px solid #eeeeee;
+    margin: 0.35rem 0 0.15rem 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+}
+
+.dropdown-section-title:first-child {
+    border-top: none;
+    margin-top: 0;
+}
+
+.dropdown-section-title.archived-section-title {
+    color: #b45309;
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+/* Dropdown Item */
+.dropdown-item {
+    padding: 0.65rem 0.95rem;
+    cursor: pointer;
+    border-bottom: 1px solid #f6f6f6;
+    transition: background 0.12s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.dropdown-item:last-child {
+    border-bottom: none;
+}
+
+.dropdown-item:hover,
+.dropdown-item.is-active {
+    background: #f4f4f5;
+}
+
+.dropdown-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.dropdown-item-title {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #111111;
+    letter-spacing: 0.01em;
+}
+
+.dropdown-archived-badge {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.62rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.15rem 0.45rem;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    border-radius: 2px;
+}
+
+.dropdown-tag-badge {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.62rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.15rem 0.45rem;
+    background: #f4f4f5;
+    color: #52525b;
+    border: 1px solid #e4e4e7;
+    border-radius: 2px;
+}
+
+.dropdown-item-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.74rem;
+    color: #555555;
+}
+
+.dropdown-meta-tag .meta-label {
+    font-weight: 500;
+    color: #777777;
+}
+
+.dropdown-meta-tag .meta-value {
+    color: #222222;
+    font-weight: 500;
+}
+
+.dropdown-meta-tag .meta-value.meta-none {
+    color: #999999;
+    font-style: italic;
+}
+
+.meta-sep {
+    color: #cccccc;
+    font-size: 0.7rem;
+    padding: 0 0.1rem;
+}
+
+.dropdown-empty-msg {
+    padding: 1rem 0.95rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.8rem;
+    color: #777777;
+    font-style: italic;
+    text-align: center;
+}
+
+
+@media (max-width: 768px) {
+    .input-with-toggle {
+        border: 1px solid #d4d4d4;
+        background: white;
+        box-sizing: border-box;
+    }
+    .input-with-toggle:focus-within { border-color: #111; }
+    .input-with-toggle .input-field { border: none; min-width: 0; padding-right: 0; font-size: 1rem; }
+    .dropdown-toggle-btn { position: static; flex: 0 0 2.5rem; align-self: stretch; }
+    .input-with-toggle input::placeholder { color: transparent; }
+    .input-example { display: block; font-size: .8rem; color: #656565; margin-top: .35rem; overflow-wrap: anywhere; }
+}
+@media (min-width: 769px) {
+    .input-example { display: none; }
+}

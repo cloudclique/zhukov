@@ -1,0 +1,1522 @@
+/* ==========================================================================
+   ZHUKOV — Photoshoots Archive (Vogue Editorial Magazine Style)
+   ========================================================================== */
+
+:root {
+    --flow-view-max-columns: 5;
+    --set-thumbnail-height: 270px;
+}
+
+.vogue-page-main {
+    background: #fafafa;
+    min-height: 80vh;
+    padding: 0 0 6rem 0;
+    max-width: 100% !important;
+    margin: 0 !important;
+}
+
+.subpage-meta-tag {
+    display: inline-block;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    color: #b32d2e;
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+}
+
+/* ── Sort & Catalog Editorial Bar ─────────────────────────────────────────── */
+.sort-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 0.95rem 4vw;
+    background: #fafafa;
+    border-bottom: 1px solid #ebebeb;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+
+.sort-catalog-tag {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    color: #777777;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sort-catalog-tag::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    background: #111111;
+    border-radius: 50%;
+}
+
+.sort-catalog-tag:empty::before {
+    display: none;
+}
+
+.sort-controls-right {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+
+/* Luxury Segmented View Switcher (Flow View vs Sets View) */
+.photoshoots-view-switcher-slot {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.photoshoots-view-switcher {
+    display: inline-flex;
+    align-items: center;
+    background: #f4f4f4;
+    border: 1px solid #e0e0e0;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 0;
+}
+
+.view-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    background: transparent;
+    border: none;
+    color: #666666;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.view-switch-btn:hover {
+    color: #000000;
+}
+
+.view-switch-btn.active {
+    background: #000000;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.view-switch-btn .view-icon {
+    display: inline-block;
+    vertical-align: middle;
+    transition: transform 0.2s ease;
+}
+
+.view-switch-btn:hover .view-icon {
+    transform: scale(1.08);
+}
+
+.view-switch-btn.active .view-icon {
+    stroke: #ffffff;
+}
+
+/* ── Admin Archived Photos Toggle ────────────────────────────── */
+.admin-archived-toggle-slot {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.admin-archived-toggle-bar {
+    display: inline-flex;
+    align-items: center;
+    background: #f4f4f4;
+    border: 1px solid #e0e0e0;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 0;
+}
+
+.admin-archived-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: #666666;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.admin-archived-toggle-btn:hover {
+    color: #000000;
+}
+
+.admin-archived-toggle-btn .archived-toggle-icon {
+    display: inline-block;
+    vertical-align: middle;
+    transition: transform 0.2s ease, stroke 0.2s ease;
+}
+
+.admin-archived-toggle-btn:hover .archived-toggle-icon {
+    transform: scale(1.08);
+}
+
+.admin-archived-toggle-btn .toggle-pill-switch {
+    position: relative;
+    display: inline-block;
+    width: 28px;
+    height: 16px;
+    background: #d4d4d4;
+    border-radius: 9999px;
+    transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    vertical-align: middle;
+}
+
+.admin-archived-toggle-btn .toggle-pill-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+}
+
+/* Active / On State (Show Archived) */
+.admin-archived-toggle-btn.is-active {
+    background: #000000;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.admin-archived-toggle-btn.is-active .archived-toggle-icon {
+    stroke: #f59e0b;
+}
+
+.admin-archived-toggle-btn.is-active .toggle-pill-switch {
+    background: #f59e0b;
+}
+
+.admin-archived-toggle-btn.is-active .toggle-pill-knob {
+    transform: translateX(12px);
+    background: #ffffff;
+}
+
+/* Photo Archived Indicator Badge on Cards (Flow & Sets View) */
+.photo-archived-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(217, 119, 6, 0.92);
+    color: #ffffff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    z-index: 10;
+    pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.sort-group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.sort-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: #888888;
+    text-transform: uppercase;
+}
+
+.sort-select {
+    padding: 0.35rem 1.6rem 0.35rem 0.65rem;
+    background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath fill='%23111111' d='M0 0l4 5 4-5z'/%3E%3C/svg%3E") no-repeat right 0.6rem center;
+    border: 1px solid #d4d4d4;
+    border-radius: 0;
+    color: #111111;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.76rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.sort-select:focus {
+    outline: none;
+    border-color: #000000;
+    box-shadow: 0 0 0 1px #000000;
+}
+
+.sort-btn {
+    padding: 0.38rem 0.85rem;
+    background: #000000;
+    border: 1px solid #000000;
+    color: #ffffff;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 0;
+    transition: all 0.25s ease;
+}
+
+.sort-btn:hover {
+    background: #2b2b2b;
+    border-color: #2b2b2b;
+}
+
+/* ==========================================================================
+   FLOW VIEW — SMART SEAMLESS MASONRY GRID (Exact Gallery Layout)
+   ========================================================================== */
+.masonry-grid {
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 2rem 4vw 5rem 4vw;
+    margin-bottom: 3rem;
+    min-height: 280px;
+}
+
+@media (max-width: 800px) {
+    .masonry-grid {
+        padding: 1.25rem 1.25rem 3rem 1.25rem;
+        margin-bottom: 2rem;
+    }
+}
+
+@media (max-width: 500px) {
+    .masonry-grid {
+        padding: 0.75rem 0.75rem 2.5rem 0.75rem;
+        margin-bottom: 1.5rem;
+    }
+}
+
+.masonry-item {
+    position: absolute;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 0;
+    border: 1px solid #ebebeb;
+    background: #f5f5f5;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    transform: translateZ(0);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+
+.masonry-item:hover {
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
+    z-index: 10;
+}
+
+.masonry-img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain; /* Zero cropping on sides in masonry flow view */
+    background: #f5f5f5;
+    cursor: pointer;
+    opacity: 0;
+    -webkit-user-drag: none !important;
+    user-drag: none !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    transition: opacity 0.35s ease-out;
+}
+
+.masonry-item.img-loaded .masonry-img {
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .masonry-img:hover {
+        filter: brightness(1.02) contrast(1.03);
+    }
+}
+
+/* Subtle Editorial Hover Overlay for Flow View Cards (Desktop Only) */
+.flow-item-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 1.25rem 1.25rem 1.1rem 1.25rem;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 45%, transparent 80%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease-out;
+    transform: translateZ(30px);
+    -webkit-transform: translateZ(30px);
+    transform-style: preserve-3d;
+    will-change: opacity, transform;
+    z-index: 10;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .masonry-item:hover .flow-item-overlay {
+        opacity: 1;
+        transition: opacity 0.04s ease-out; /* Immediate appearance on mouse hover — zero lag */
+    }
+
+    .masonry-item:hover .flow-set-link {
+        pointer-events: auto;
+    }
+}
+
+/* Strictly hide and disable overlay and button in mobile view or on touch devices */
+@media (max-width: 768px), (hover: none), (pointer: coarse) {
+    .flow-item-overlay,
+    .flow-item-info,
+    .flow-set-link {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+}
+
+.flow-item-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 0.75rem;
+    width: 100%;
+    transform: translateZ(10px);
+    -webkit-transform: translateZ(10px);
+    pointer-events: none;
+}
+
+.flow-item-title {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 1.25rem;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #ffffff;
+    line-height: 1.15;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 65%;
+    pointer-events: none;
+}
+
+.flow-set-link {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #ffffff;
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 0.32rem 0.7rem;
+    background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+    flex-shrink: 0;
+    pointer-events: none;
+    transform: translateZ(15px);
+    -webkit-transform: translateZ(15px);
+    cursor: pointer;
+}
+
+.flow-set-link:hover {
+    background: #ffffff;
+    color: #000000;
+    border-color: #ffffff;
+    transform: translateX(2px) translateZ(20px);
+    -webkit-transform: translateX(2px) translateZ(20px);
+}
+
+/* Lightbox set name link enhancement */
+.lightbox-set-name-link {
+    cursor: pointer;
+    color: inherit;
+    text-decoration: none;
+    transition: opacity 0.2s ease, text-decoration 0.2s ease;
+}
+
+.lightbox-set-name-link:hover {
+    opacity: 0.75;
+    text-decoration: underline;
+}
+
+/* ── Category Rows ─────────────────────────────────────────────────────── */
+.vogue-categories-container {
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+.category-row {
+    margin-bottom: 0;
+    padding: 3rem 4vw;
+    background: #ffffff;
+    border-bottom: 1px solid #ebebeb;
+}
+
+.category-row:nth-child(even) {
+    background: #fdfdfd;
+}
+
+.category-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 1.4rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #ebebeb;
+    gap: 1rem;
+}
+
+.category-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.category-title {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 2.2rem;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin: 0;
+    color: #000000;
+    line-height: 1.15;
+}
+
+.category-title a {
+    font-family: 'Instrument Serif', Georgia, serif;
+    color: #000000;
+    text-decoration: none;
+    display: inline-block;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.category-title a:hover {
+    opacity: 0.65;
+    transform: translateX(3px);
+}
+
+.category-meta {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: #777777;
+    text-transform: uppercase;
+    margin-top: 0.25rem;
+}
+
+.category-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.view-set-header-btn {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #111111;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid #111111;
+    background: transparent;
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.view-set-header-btn:hover {
+    background: #111111;
+    color: #ffffff;
+}
+
+.view-set-header-btn .arrow {
+    font-size: 0.85rem;
+    display: inline-block;
+    transition: transform 0.25s ease;
+}
+
+.view-set-header-btn:hover .arrow {
+    transform: translateX(3px);
+}
+
+.scrollable-row-wrapper {
+    position: relative;
+}
+
+.scrollable-row {
+    display: flex;
+    gap: 1.2rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 0.75rem;
+    padding-top: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    overscroll-behavior-x: contain;
+    cursor: grab;
+    cursor: -webkit-grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    user-drag: none;
+}
+
+.scrollable-row,
+.scrollable-row *,
+.img-container,
+.img-container img,
+.row-img {
+    -webkit-user-drag: none !important;
+    -khtml-user-drag: none !important;
+    -moz-user-drag: none !important;
+    -o-user-drag: none !important;
+    user-drag: none !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+}
+
+.scrollable-row.is-dragging {
+    cursor: grabbing;
+    cursor: -webkit-grabbing;
+}
+
+.scrollable-row.is-dragging * {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.scrollable-row.is-dragging .row-img {
+    pointer-events: none;
+}
+
+.scrollable-row::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* Floating Row Navigation Arrows (Desktop) */
+.row-nav-arrow {
+    position: absolute;
+    top: calc(50% - 0.35rem);
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid #111111;
+    color: #111111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Inter', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 300;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+    border-radius: 0;
+}
+
+.scrollable-row-wrapper:hover .row-nav-arrow {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.row-nav-arrow:hover {
+    background: #111111;
+    color: #ffffff;
+    transform: translateY(-50%) scale(1.05);
+}
+
+.row-nav-arrow.nav-prev {
+    left: 0.5rem;
+}
+
+.row-nav-arrow.nav-next {
+    right: 0.5rem;
+}
+
+@media (max-width: 800px) {
+    .row-nav-arrow {
+        display: none !important;
+    }
+}
+
+.scrollable-row .img-container {
+    height: var(--set-thumbnail-height);
+    width: auto;
+    aspect-ratio: 2 / 3;
+    min-width: 0;
+    max-width: 85vw;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0;
+    border: 1px solid #ebebeb;
+    background: #f5f5f5;
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    scroll-snap-align: start;
+    transition: box-shadow 0.3s ease;
+}
+
+.scrollable-row .img-container:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09);
+}
+
+.row-img {
+    height: 100%;
+    width: 100%;
+    max-width: 100%;
+    object-fit: cover;
+    border-radius: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+    display: block;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+}
+
+.row-img.is-loaded {
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .row-img:hover {
+        filter: brightness(1.02) contrast(1.03);
+    }
+}
+
+/* Luxury Editorial End-Card Tile */
+.see-all-card {
+    height: var(--set-thumbnail-height);
+    min-width: 175px;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0d0d0d;
+    color: #ffffff;
+    border: 1px solid #222222;
+    cursor: pointer;
+    text-decoration: none;
+    padding: 1.5rem 1.2rem;
+    box-sizing: border-box;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.see-all-card:hover {
+    background: #000000;
+    border-color: #000000;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.see-all-card-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.35rem;
+}
+
+.see-all-plus {
+    font-family: 'Instrument Serif', Georgia, serif;
+    font-size: 2.2rem;
+    font-weight: 400;
+    line-height: 1;
+    color: #ffffff;
+}
+
+.see-all-label {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #ffffff;
+    margin-top: 0.2rem;
+}
+
+.see-all-count {
+    font-family: 'Inter', sans-serif;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    color: #888888;
+    text-transform: uppercase;
+}
+
+.see-all-arrow {
+    font-size: 1.2rem;
+    margin-top: 0.3rem;
+    color: #ffffff;
+    transition: transform 0.25s ease;
+}
+
+.see-all-card:hover .see-all-arrow {
+    transform: translateX(4px);
+}
+
+/* Admin Delete Buttons */
+.img-container {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.delete-photo-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(255, 0, 0, 0.7);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    z-index: 10;
+}
+
+.delete-photo-btn:hover {
+    background: rgba(255, 0, 0, 1);
+    transform: scale(1.1);
+}
+
+.admin-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: 1rem;
+    flex-shrink: 0;
+}
+
+.delete-category-btn {
+    background: rgba(255, 0, 0, 0.1);
+    color: #ff4d4d;
+    border: 1px solid rgba(255, 0, 0, 0.3);
+    border-radius: 4px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.delete-category-btn:hover {
+    background: rgba(255, 0, 0, 0.2);
+    border-color: rgba(255, 0, 0, 0.5);
+}
+
+.archive-category-btn {
+    background: rgba(245, 158, 11, 0.1);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    border-radius: 4px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.archive-category-btn:hover {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.6);
+}
+
+.unarchive-category-btn {
+    background: rgba(34, 197, 94, 0.1);
+    color: #22c55e;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    border-radius: 4px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.unarchive-category-btn:hover {
+    background: rgba(34, 197, 94, 0.2);
+    border-color: rgba(34, 197, 94, 0.5);
+}
+
+/* Custom In-App Confirmation Modal */
+.confirm-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    opacity: 0;
+    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    padding: 1rem;
+}
+
+.confirm-modal-overlay.show {
+    opacity: 1;
+}
+
+.confirm-modal-card {
+    background: #1e293b;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+    padding: 1.75rem;
+    max-width: 440px;
+    width: 100%;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+    transform: scale(0.92) translateY(10px);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.confirm-modal-overlay.show .confirm-modal-card {
+    transform: scale(1) translateY(0);
+}
+
+.confirm-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 0.85rem;
+}
+
+.confirm-modal-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.confirm-icon-amber {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.confirm-icon-red {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.confirm-icon-blue {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.confirm-modal-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #f8fafc;
+    margin: 0;
+}
+
+.confirm-modal-message {
+    color: #94a3b8;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    margin-bottom: 1.5rem;
+}
+
+.confirm-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.confirm-modal-btn {
+    padding: 0.55rem 1.15rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.confirm-modal-cancel {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #cbd5e1;
+}
+
+.confirm-modal-cancel:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.confirm-modal-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+#no-results {
+    text-align: center;
+    padding: 4rem;
+    display: none;
+}
+
+#no-results p {
+    color: #94a3b8;
+    font-size: 1.2rem;
+}
+
+/* ============================================
+   Responsive Design for Mobile & Slim Screens
+   ============================================ */
+@media (max-width: 768px) {
+    :root { --set-thumbnail-height: 220px; }
+
+    .sort-bar {
+        margin: 1.5rem 1.25rem 1rem 1.25rem;
+    }
+
+    .category-row {
+        margin-bottom: 0;
+        padding: 2.2rem 1.25rem;
+    }
+
+    .category-header {
+        margin-bottom: 1.2rem;
+        align-items: center;
+    }
+
+    .category-title {
+        font-size: 1.6rem;
+    }
+
+    .scrollable-row {
+        gap: 0.85rem;
+    }
+
+    .scrollable-row .img-container {
+        width: auto;
+        min-width: 0;
+        max-width: 85vw;
+        border-radius: 0;
+    }
+
+    .row-img {
+        height: 100%;
+        width: 100%;
+        border-radius: 0;
+    }
+
+    .see-all-card {
+        min-width: 150px;
+        padding: 1.2rem 1rem;
+    }
+
+    .see-all-plus {
+        font-size: 1.8rem;
+    }
+}
+
+/* ── Mobile Floating View Switcher & Clean Sort Bar ──────────────────────── */
+@media (max-width: 768px) {
+    /* Match the language button and the view switch along the bottom edge. */
+    body [data-language-picker] .language-trigger {
+        width: 70px;
+        min-height: 42px;
+    }
+
+    .photoshoots-view-switcher {
+        position: fixed !important;
+        --switch-start: max(14px, env(safe-area-inset-left, 0px));
+        --switch-end: max(14px, env(safe-area-inset-right, 0px));
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+        width: max-content;
+        left: var(--switch-start) !important;
+        right: var(--switch-end);
+        margin-inline: auto;
+        z-index: 990 !important;
+        background: rgba(255, 255, 255, 0.92) !important;
+        -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+        backdrop-filter: blur(24px) saturate(180%) !important;
+        border: 1px solid rgba(0, 0, 0, 0.12) !important;
+        border-radius: 9999px !important;
+        padding: 5px !important;
+        gap: 4px !important;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2), 0 3px 10px rgba(0, 0, 0, 0.08) !important;
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background 0.3s ease !important;
+        max-width: calc(100% - var(--switch-start) - var(--switch-end)) !important;
+    }
+
+    .view-switch-btn {
+        border-radius: 9999px !important;
+        padding: 8px clamp(4px, calc(19vw - 64px), 16px) !important;
+        min-width: 0;
+        justify-content: center;
+        font-size: 0.68rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.12em !important;
+        white-space: normal !important;
+        gap: 6px !important;
+        color: #555555 !important;
+    }
+
+    .view-switch-btn span { overflow-wrap: anywhere; }
+
+    .view-switch-btn .view-icon {
+        flex-shrink: 0;
+        width: 13px !important;
+        height: 13px !important;
+    }
+
+    .view-switch-btn.active {
+        background: #111111 !important;
+        color: #ffffff !important;
+        border-radius: 9999px !important;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25) !important;
+    }
+
+    .view-switch-btn.active .view-icon {
+        stroke: #ffffff !important;
+    }
+
+    /* Clean Sort Bar on Mobile */
+    .sort-bar {
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 0.75rem 1rem !important;
+        gap: 0.5rem !important;
+    }
+
+    .sort-controls-right {
+        width: auto !important;
+        justify-content: flex-end !important;
+        gap: 0.65rem !important;
+    }
+
+    .admin-archived-toggle-bar {
+        border-radius: 9999px !important;
+        padding: 3px !important;
+    }
+
+    .admin-archived-toggle-btn {
+        border-radius: 9999px !important;
+        padding: 5px 10px !important;
+        font-size: 0.65rem !important;
+    }
+
+    /* Hide floating switcher when lightbox modal is open */
+    body.lightbox-open .photoshoots-view-switcher {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transform: translateY(25px) !important;
+    }
+
+    .photoshoots-view-switcher-slot {
+        display: contents !important;
+    }
+}
+
+@media (max-width: 480px) {
+    /* Center in the space after the 70px language button and a 12px gap. */
+    .photoshoots-view-switcher {
+        --switch-start: calc(max(14px, env(safe-area-inset-left, 0px)) + 82px);
+    }
+}
+@media (max-width: 379px) {
+    .view-switch-btn { letter-spacing: .05em !important; }
+}
+@media (max-width: 359px) {
+    .view-switch-btn .view-icon { display: none; }
+}
+
+/* ── Mid & Desktop Floating View Switcher (When Hidden Behind Header) ── */
+@media (min-width: 769px) {
+    .photoshoots-view-switcher.is-floating {
+        position: fixed !important;
+        bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        z-index: 990 !important;
+        background: rgba(255, 255, 255, 0.92) !important;
+        -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+        backdrop-filter: blur(24px) saturate(180%) !important;
+        border: 1px solid rgba(0, 0, 0, 0.12) !important;
+        border-radius: 9999px !important;
+        padding: 5px !important;
+        gap: 4px !important;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.08) !important;
+        animation: switcherDesktopSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        max-width: calc(100vw - 32px) !important;
+        transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn {
+        border-radius: 9999px !important;
+        padding: 8px 18px !important;
+        font-size: 0.68rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.12em !important;
+        white-space: nowrap !important;
+        gap: 6px !important;
+        color: #555555 !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn .view-icon {
+        width: 13px !important;
+        height: 13px !important;
+        stroke: currentColor !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn:hover {
+        color: #000000 !important;
+        background: rgba(0, 0, 0, 0.04) !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn.active {
+        background: #111111 !important;
+        color: #ffffff !important;
+        border-radius: 9999px !important;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25) !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn.active .view-icon {
+        stroke: #ffffff !important;
+    }
+
+    .photoshoots-view-switcher.is-floating .view-switch-btn.active:hover {
+        background: #000000 !important;
+        color: #ffffff !important;
+    }
+
+    /* Hide floating switcher when lightbox modal is open */
+    body.lightbox-open .photoshoots-view-switcher.is-floating {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transform: translate(-50%, 25px) !important;
+        transition: opacity 0.25s ease, transform 0.25s ease !important;
+    }
+}
+
+@keyframes switcherDesktopSlideUp {
+    0% {
+        opacity: 0;
+        transform: translate(-50%, 20px) scale(0.96);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+    }
+}
+
+
+@media (max-width: 480px) {
+    :root { --set-thumbnail-height: 180px; }
+
+    .sort-bar {
+        padding: 0.65rem 0.85rem !important;
+        gap: 0.5rem !important;
+    }
+
+    .sort-controls-right {
+        gap: 0.4rem !important;
+    }
+
+    .sort-catalog-tag {
+        font-size: 0.6rem;
+        letter-spacing: 0.14em;
+    }
+
+    .sort-catalog-tag::before {
+        width: 4px;
+        height: 4px;
+    }
+
+    .sort-group {
+        gap: 0.35rem;
+    }
+
+    .sort-label {
+        display: none;
+    }
+
+    .sort-select {
+        padding: 0.35rem 1.4rem 0.35rem 0.45rem;
+        font-size: 0.72rem;
+    }
+
+    .sort-btn {
+        padding: 0.38rem 0.65rem;
+        font-size: 0.68rem;
+    }
+
+    .category-row {
+        padding: 1.75rem 0.85rem;
+    }
+
+    .category-header {
+        flex-direction: row;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.6rem;
+        margin-bottom: 0.95rem;
+        padding-bottom: 0.45rem;
+    }
+
+    .category-title {
+        font-size: 1.35rem;
+        line-height: 1.15;
+    }
+
+    .category-meta {
+        font-size: 0.68rem;
+        letter-spacing: 0.08em;
+        margin-top: 0.2rem;
+    }
+
+    .view-set-header-btn {
+        padding: 0.32rem 0.65rem;
+        font-size: 0.65rem;
+        letter-spacing: 0.08em;
+    }
+
+    .scrollable-row {
+        gap: 0.65rem;
+        padding-bottom: 0.5rem;
+    }
+
+    .scrollable-row .img-container {
+        width: auto;
+        min-width: 0;
+        max-width: 85vw;
+        border-radius: 0;
+    }
+
+    .row-img {
+        height: 100%;
+        width: 100%;
+        border-radius: 0;
+    }
+
+    .see-all-card {
+        min-width: 130px;
+        padding: 0.85rem 0.65rem;
+    }
+
+    .see-all-plus {
+        font-size: 1.5rem;
+    }
+
+    .see-all-label {
+        font-size: 0.62rem;
+    }
+
+    .see-all-count {
+        font-size: 0.58rem;
+    }
+
+    #no-results {
+        padding: 2.5rem 1rem;
+    }
+}
+
+/* ==========================================================================
+   PHOTOSHOOTS — DARK MODE HARMONIZATION
+   ========================================================================== */
+
+/* ==========================================================================
+   LIGHTBOX VIEW SET ACTION BUTTON (Positioned Under the White Box Frame)
+   ========================================================================== */
+.lightbox,
+.lightbox.show {
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
+
+.lightbox-actions {
+    display: none;
+    width: auto;
+    max-width: 90vw;
+    justify-content: center;
+    align-items: center;
+    margin-top: 16px;
+    box-sizing: border-box;
+    z-index: 100001;
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+.lightbox.show .lightbox-actions {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.lightbox-view-set-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0.68rem 1.85rem;
+    background: #ffffff;
+    color: #111111;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 9999px;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.lightbox-view-set-btn:hover {
+    background: #ffffff;
+    color: #000000;
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+
+.lightbox-view-set-btn:active {
+    transform: scale(0.96) translateY(0);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.lightbox-view-set-btn .arrow {
+    display: inline-block;
+    transition: transform 0.25s ease;
+    font-size: 0.88rem;
+}
+
+.lightbox-view-set-btn:hover .arrow {
+    transform: translateX(4px);
+}
+
+/* Mobile Responsiveness for Lightbox & Floating Switcher */
+@media (max-width: 768px) {
+    .lightbox {
+        padding: 14px 10px !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+        align-items: center !important;
+    }
+
+    .lightbox-frame {
+        padding: 10px 10px 8px 10px !important;
+        max-width: 95vw !important;
+        max-height: calc(88vh - 54px) !important;
+        margin-bottom: 0 !important;
+    }
+
+    .lightbox-img-wrapper {
+        max-height: calc(88vh - 98px) !important;
+    }
+
+    .lightbox-content {
+        max-width: calc(95vw - 20px) !important;
+        max-height: calc(88vh - 98px) !important;
+    }
+
+    .lightbox-actions {
+        margin-top: 12px !important;
+        width: auto !important;
+        max-width: 95vw !important;
+        z-index: 100001 !important;
+    }
+
+    .lightbox-view-set-btn {
+        width: auto !important;
+        min-width: 180px !important;
+        max-width: 95vw !important;
+        padding: 0.65rem 1.6rem !important;
+        font-size: 0.7rem !important;
+        letter-spacing: 0.12em !important;
+        border-radius: 9999px !important;
+    }
+
+    .lightbox-caption-bar {
+        margin-top: 6px !important;
+        padding-top: 5px !important;
+    }
+}

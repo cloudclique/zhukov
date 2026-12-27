@@ -1,0 +1,92 @@
+import { getRatio, setRatio } from './image-ratios.js';
+
+// Keep the same breakpoints and two-column feature placement in all three grids.
+// Measure before writing styles so an image load cannot force a layout per card.
+export function createMasonry(container, maxColumns, isActive, useStoredRatios = true) {
+    const sizes = new WeakMap();
+    let frame = null;
+
+    function layout() {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        if (!container || !isActive()) return;
+
+        const width = container.getBoundingClientRect().width;
+        if (!width) return;
+        const viewport = window.innerWidth;
+        const columns = Math.min(maxColumns, viewport <= 800 ? 2 : viewport <= 1050 ? 3 :
+            viewport <= 1250 ? 4 : viewport <= 1500 ? 5 : maxColumns);
+        const gap = viewport <= 500 ? 8 : viewport <= 800 ? 12 : 16;
+        const columnWidth = (width - (columns - 1) * gap) / columns;
+        const heights = new Array(columns).fill(0);
+        const cards = container.querySelectorAll('.masonry-item');
+        if (!cards.length) return;
+
+        const ratios = Array.from(cards, card => {
+            const img = card.querySelector('img.masonry-img');
+            if (img?.naturalWidth && img.naturalHeight && !img.src.startsWith('data:image/svg+xml')) {
+                return img.naturalWidth / img.naturalHeight;
+            }
+            return (useStoredRatios && img && getRatio(img.dataset.fullUrl)) || 0.75;
+        });
+
+        container.style.position = 'relative';
+        cards.forEach((card, index) => {
+            const ratio = ratios[index];
+            const wide = ratio > 1.35;
+            let col = heights.indexOf(Math.min(...heights));
+            let top = heights[col];
+            let span = 1;
+            if (wide) {
+                let pairTop = Infinity;
+                let pairCol = -1;
+                for (let c = 0; c < columns - 1; c++) {
+                    if (Math.abs(heights[c] - heights[c + 1]) > 20) continue;
+                    const candidate = Math.max(heights[c], heights[c + 1]);
+                    if (candidate < pairTop) {
+                        pairCol = c;
+                        pairTop = candidate;
+                    }
+                }
+                if (pairCol !== -1 && pairTop <= top + 30) {
+                    col = pairCol;
+                    top = pairTop;
+                    span = 2;
+                }
+            }
+
+            const left = Math.round(col * (columnWidth + gap));
+            const w = Math.round(columnWidth * span + (span - 1) * gap);
+            const h = Math.round(w / ratio);
+            const prev = sizes.get(card);
+            if (!prev || card.style.position !== 'absolute' || prev.left !== left ||
+                prev.top !== top || prev.w !== w || prev.h !== h || prev.wide !== wide) {
+                card.style.position = 'absolute';
+                card.style.left = left + 'px';
+                card.style.top = top + 'px';
+                card.style.width = w + 'px';
+                card.style.height = h + 'px';
+                sizes.set(card, { left, top, w, h, wide });
+            }
+            heights[col] = top + h + gap;
+            if (span === 2) heights[col + 1] = heights[col];
+        });
+        container.style.height = Math.max(...heights) + 'px';
+    }
+
+    function schedule() {
+        if (frame === null && isActive()) frame = requestAnimationFrame(layout);
+    }
+
+    function imageReady(card, img) {
+        if (!img.naturalWidth || !img.naturalHeight || img.src.startsWith('data:image/svg+xml')) return;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        setRatio(img.dataset.fullUrl, ratio);
+        card.classList.add('img-loaded');
+        // A rounded Firestore ratio often yields exactly the same pixel height.
+        const prev = sizes.get(card);
+        if (!prev || prev.wide !== (ratio > 1.35) || prev.h !== Math.round(prev.w / ratio)) schedule();
+    }
+
+    return { layout, schedule, imageReady };
+}

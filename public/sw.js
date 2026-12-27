@@ -1,0 +1,144 @@
+// Static pages have identical HTML for /page/ and /page/index.html.
+// Never drop the version of a script or stylesheet when matching it.
+const CACHE_NAME_STATIC = 'zhukov-static-v109';
+const CACHE_NAME_IMAGES = 'zhukov-images-v1';
+const CORE_ASSETS = [
+    '/', '/styles.css?v=75', '/language.css?v=3', '/site-components.js?v=50', '/script.js?v=76',
+    '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
+];
+
+const PHOTO_ASSETS = [
+    '/photoshoots/image-ratios.js', '/photoshoots/masonry.js',
+    '/photoshoots/delete-set-helper.js', '/cloudflare-storage.js'
+];
+const PAGE_ASSETS = {
+    '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/script.js?v=65', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=47', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/archived.js?v=63', ...PHOTO_ASSETS],
+    '/about/': [
+        '/about/about.css?v=75', '/about/about.js?v=75',
+        '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',
+        '/_images/location_waterfall.jpg', '/_images/location_interior.jpg', '/_images/location_studio.jpg',
+        '/_images/moodboard_preview.jpg', '/_images/editing_preview.jpg'
+    ],
+    '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
+    '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.js?v=3.2'],
+    '/upload/': ['/upload/upload.css?v=27', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
+    '/moodboard/': ['/moodboard/moodboard.css?v=63', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
+    '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.js?v=4']
+};
+
+const pagePath = url => url.pathname.replace(/\/index\.html$/, '/')
+    .replace(/^(\/(?:[a-z]{2}\/)?photoshoots\/(?:archived|gallery))\/?$/, '$1.html');
+
+// Warm one low-priority file at a time. A missing optional file must not discard
+// the rest of the cache, or hold up activation of a new worker.
+async function warm(paths) {
+    const cache = await caches.open(CACHE_NAME_STATIC);
+    const cached = new Set((await cache.keys()).map(key => key.url));
+    for (const path of new Set(paths)) {
+        const url = new URL(path, self.location.origin).href;
+        if (cached.has(url)) continue;
+        try {
+            await cache.add(new Request(url, { priority: 'low' }));
+        } catch (error) {
+            if (!self.navigator.onLine) break;
+            console.warn('Could not cache', path, error);
+        }
+    }
+}
+
+self.addEventListener('install', event => {
+    event.waitUntil(warm(CORE_ASSETS).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        const names = await caches.keys();
+        await Promise.all(names.filter(name => name.startsWith('zhukov-static-') && name !== CACHE_NAME_STATIC)
+            .map(name => caches.delete(name)));
+        await self.clients.claim();
+    })());
+});
+
+// The first document and its modules were loaded before the worker took control.
+// Prioritize that route. Wait for a better connection to warm unvisited pages.
+let warming;
+self.addEventListener('message', event => {
+    if (event.data?.type !== 'warm-pages' || !event.source?.url) return;
+    const requested = pagePath(new URL(event.source.url));
+    const locale = requested.match(/^\/(en|de|ru|ua|cn|jp|ko|vi|th|pt|es|fr|it)(?=\/|$)/)?.[0] || '';
+    const path = requested.slice(locale.length) || '/';
+    const current = PAGE_ASSETS[path] ? [requested, ...PAGE_ASSETS[path]] : [];
+    const paths = [...current, '/header.html', '/footer.html'];
+    if (!event.data.constrained) {
+        for (const [page, files] of Object.entries(PAGE_ASSETS)) paths.push(locale + page, ...files);
+    }
+    warming = (warming || Promise.resolve()).catch(() => {}).then(() => warm(paths));
+    event.waitUntil(warming);
+});
+
+function store(event, cache, key, response) {
+    if (response.status !== 200) return;
+    event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+}
+
+async function cacheFirst(event, cacheName) {
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+    const response = await fetch(event.request);
+    store(event, cache, event.request, response);
+    return response;
+}
+
+async function fetchPage(event, url) {
+    const key = pagePath(url);
+    try {
+        const response = await fetch(event.request);
+        if (response.status === 200) {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE_NAME_STATIC).then(cache => cache.put(key, copy)).catch(() => {}));
+        }
+        return response;
+    } catch {
+        const cache = await caches.open(CACHE_NAME_STATIC);
+        const home = key.match(/^\/[a-z]{2}\//)?.[0] || '/';
+        return (await cache.match(key)) || (await cache.match(home)) || (await cache.match('/')) || Response.error();
+    }
+}
+
+async function staticAsset(event) {
+    const cache = await caches.open(CACHE_NAME_STATIC);
+    const cached = await cache.match(event.request);
+    if (!cached) {
+        const response = await fetch(event.request);
+        store(event, cache, event.request, response);
+        return response;
+    }
+    // Keep unversioned imports fresh, even after the response has been returned.
+    event.waitUntil(fetch(event.request).then(response => {
+        if (response.status === 200) return cache.put(event.request, response);
+    }).catch(() => {}));
+    return cached;
+}
+
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    if (request.method !== 'GET' || request.headers.has('Range') || request.headers.has('Authorization')) return;
+    const url = new URL(request.url);
+    const local = url.origin === self.location.origin;
+    if (url.pathname.startsWith('/collections/v1/')) return;
+
+    if (local && (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/'))) {
+        event.respondWith(fetchPage(event, url));
+    } else if (local && (url.searchParams.has('v') || url.pathname.startsWith('/_images/') || url.pathname.startsWith('/assets/fonts/'))) {
+        event.respondWith(cacheFirst(event, CACHE_NAME_STATIC));
+    } else if (request.destination === 'image' || /\.(jpg|jpeg|png|webp|gif|svg|avif)$/i.test(url.pathname)) {
+        event.respondWith(cacheFirst(event, CACHE_NAME_IMAGES));
+    } else if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+        event.respondWith(cacheFirst(event, CACHE_NAME_STATIC));
+    } else if (local) {
+        event.respondWith(staticAsset(event));
+    }
+});

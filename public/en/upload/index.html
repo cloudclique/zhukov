@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZHUKOV — Upload Portal</title>
+    <link rel="stylesheet" href="/styles.css?v=75">
+    <link rel="stylesheet" href="/upload/upload.css?v=27">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
+    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://firestore.googleapis.com">
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
+    <link rel="modulepreload" href="/upload/upload.js?v=28">
+    <link rel="modulepreload" href="/firebase-config.js">
+    <link rel="stylesheet" href="/language.css?v=3">
+    <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/upload/">
+    <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/upload/">
+    <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/upload/">
+    <link rel="alternate" hreflang="uk" href="https://zhukov.studio/ua/upload/">
+    <link rel="alternate" hreflang="zh-Hans" href="https://zhukov.studio/cn/upload/">
+    <link rel="alternate" hreflang="ja" href="https://zhukov.studio/jp/upload/">
+    <link rel="alternate" hreflang="ko" href="https://zhukov.studio/ko/upload/">
+    <link rel="alternate" hreflang="vi" href="https://zhukov.studio/vi/upload/">
+    <link rel="alternate" hreflang="th" href="https://zhukov.studio/th/upload/">
+    <link rel="alternate" hreflang="pt" href="https://zhukov.studio/pt/upload/">
+    <link rel="alternate" hreflang="es" href="https://zhukov.studio/es/upload/">
+    <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/upload/">
+    <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/upload/">
+    <script src="/site-components.js?v=50"></script>
+</head>
+
+<body class="editorial-body">
+    <!-- Dynamic Site Header Slot -->
+    <div id="site-header-slot"></div>
+
+    <main id="app-content" class="vogue-upload-main">
+        <div id="auth-warning" class="vogue-auth-warning">
+            <span class="auth-kicker">AUTHENTICATION REQUIRED</span>
+            <h2>Admin Access Required</h2>
+            <p>Please log in with an authorized studio account to access the upload portal.</p>
+        </div>
+
+        <div id="upload-section" class="upload-container hidden">
+            <span class="upload-kicker">STUDIO CMS / INGESTION</span>
+            <h2 class="upload-title">UPLOAD EDITORIAL ASSETS</h2>
+            <p class="upload-section-desc">Select master images to upload directly to studio cloud storage and catalog in Firestore.</p>
+
+            <div class="upload-area" id="drop-zone">
+                <p>Drag & drop master files here or click to browse</p>
+                <input type="file" id="image-input" accept="image/*" multiple>
+                <div id="preview-container"></div>
+            </div>
+
+            <div class="input-group dropdown-container" id="category-group">
+                <label for="category-input" class="input-label">Photo Set Name</label>
+                <div class="input-with-toggle">
+                    <input type="text" id="category-input" placeholder="e.g. Autumn Editorial or Paris Collection" class="input-field" autocomplete="off">
+                    <button type="button" id="category-dropdown-toggle" class="dropdown-toggle-btn" aria-label="Toggle photo sets dropdown" tabindex="-1">&#x25BE;</button>
+                </div>
+                <span class="input-example" aria-hidden="true">e.g. Autumn Editorial or Paris Collection</span>
+                <div id="category-dropdown" class="custom-category-dropdown hidden"></div>
+                <p id="existing-set-badge" class="existing-set-badge hidden"></p>
+            </div>
+
+            <div class="input-group dropdown-container" id="model-group">
+                <label for="model-input" class="input-label">Model Name (Optional)</label>
+                <div class="input-with-toggle">
+                    <input type="text" id="model-input" placeholder="e.g. Jane Doe" class="input-field" autocomplete="off">
+                    <button type="button" id="model-dropdown-toggle" class="dropdown-toggle-btn" aria-label="Toggle model dropdown" tabindex="-1">&#x25BE;</button>
+                </div>
+                <span class="input-example" aria-hidden="true">e.g. Jane Doe</span>
+                <div id="model-dropdown" class="custom-category-dropdown hidden"></div>
+            </div>
+
+            <div class="input-group dropdown-container" id="theme-group">
+                <label for="theme-input" class="input-label">Theme (Optional)</label>
+                <div class="input-with-toggle">
+                    <input type="text" id="theme-input" placeholder="e.g. Noir Elegance" class="input-field" autocomplete="off">
+                    <button type="button" id="theme-dropdown-toggle" class="dropdown-toggle-btn" aria-label="Toggle theme dropdown" tabindex="-1">&#x25BE;</button>
+                </div>
+                <span class="input-example" aria-hidden="true">e.g. Noir Elegance</span>
+                <div id="theme-dropdown" class="custom-category-dropdown hidden"></div>
+            </div>
+
+            <div class="input-group">
+                <label for="desc-input" class="input-label">Description & Credits (Optional)</label>
+                <textarea id="desc-input" placeholder="e.g. Studio session with @model. Stylist: @stylist..." class="input-field" rows="2" style="resize: vertical; font-family: inherit;"></textarea>
+                <p id="desc-locked-hint" class="desc-locked-hint hidden">Locked: Description & credits cannot be modified for existing photo sets.</p>
+            </div>
+
+            <div class="input-group checkbox-group">
+                <label class="checkbox-container">
+                    <input type="checkbox" id="archive-input">
+                    <span id="archive-label-text">Upload as Archived</span>
+                </label>
+                <p class="checkbox-hint" id="archive-hint">New photo sets are created as archived; images added to an existing set are archived individually.</p>
+            </div>
+
+            <div class="input-group checkbox-group last">
+                <label class="checkbox-container">
+                    <input type="checkbox" id="adult-input">
+                    <span>Mark as Sensitive Editorial Content (18+)</span>
+                </label>
+                <p class="checkbox-hint">If selected, all uploaded images in this batch will be tagged as 18+ and age-gated.</p>
+            </div>
+
+            <button id="upload-btn" class="vogue-solid-btn" style="width:100%; border:none; cursor:pointer;" disabled>UPLOAD ASSETS &rarr;</button>
+            <div id="status-msg"></div>
+        </div>
+    </main>
+
+    <!-- Dynamic Site Footer Slot -->
+    <div id="site-footer-slot"></div>
+
+    <!-- Import Firebase modules and our custom upload script -->
+    <script type="module" src="/upload/upload.js?v=28"></script>
+</body>
+
+</html>
+

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZHUKOV.studio</title>
+    <!-- Critical Hero Image Optimization (Preconnect & High-Priority Preload) -->
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
+    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://firestore.googleapis.com">
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <script>
+        // Choose one cover before the browser starts downloading it.
+        (function () {
+            var url = 'https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp';
+            try {
+                var cached = JSON.parse(localStorage.getItem('zhukov_mem_home_hero_image'));
+                if (cached && cached.data) url = cached.data;
+            } catch (e) { }
+            var link = document.createElement('link');
+            link.id = 'hero-preload-link';
+            link.rel = 'preload';
+            link.as = 'image';
+            link.fetchPriority = 'high';
+            link.href = url;
+            document.head.appendChild(link);
+        })();
+    </script>
+    <link rel="stylesheet" href="/styles.css?v=75">
+    <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
+    <link rel="modulepreload" href="/script.js?v=76">
+    <link rel="modulepreload" href="/firebase-config.js">
+    <link rel="stylesheet" href="/language.css?v=3">
+    <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/">
+    <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/">
+    <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/">
+    <link rel="alternate" hreflang="uk" href="https://zhukov.studio/ua/">
+    <link rel="alternate" hreflang="zh-Hans" href="https://zhukov.studio/cn/">
+    <link rel="alternate" hreflang="ja" href="https://zhukov.studio/jp/">
+    <link rel="alternate" hreflang="ko" href="https://zhukov.studio/ko/">
+    <link rel="alternate" hreflang="vi" href="https://zhukov.studio/vi/">
+    <link rel="alternate" hreflang="th" href="https://zhukov.studio/th/">
+    <link rel="alternate" hreflang="pt" href="https://zhukov.studio/pt/">
+    <link rel="alternate" hreflang="es" href="https://zhukov.studio/es/">
+    <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/">
+    <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/">
+    <script src="/site-components.js?v=50"></script>
+</head>
+
+<body class="editorial-body">
+    <!-- Modular Shared Header Component -->
+    <div id="site-header-slot"></div>
+
+    <main id="app-content" class="vogue-main">
+        <!-- 1-to-1 Vogue Hero Section with Full Bleed Diagonal Cut Image -->
+        <section class="editorial-hero">
+            <div class="hero-text-container">
+                <div class="hero-editorial-card">
+                    <span class="hero-issue-tag">YOUR NEXT EXCLUSIVE PHOTOSHOOT -></span>
+                    <h2 class="hero-main-title">
+                        <span class="hero-line-top">Unveil</span>
+                        <span class="hero-line-bottom"><span class="line-italic">your</span><span
+                                class="line-plain">power</span></span>
+                    </h2>
+                    <p class="hero-subdeck">
+                        PHOTOGRAPHY DESIGNED TO REVEAL YOUR MOST CONFIDENT SELF.
+                    </p>
+                    <a href="/en/photoshoots/" class="hero-action-btn">EXPLORE PHOTOSHOOTS</a>
+                </div>
+            </div>
+
+            <!-- Diagonal Full Bleed Image Filling the Cutout Area on the Right -->
+            <div class="hero-diagonal-cut-wrapper" id="hero-img-container">
+                <img alt="High Fashion Editorial Cover" loading="eager" fetchpriority="high" decoding="async"
+                    width="1920" height="1224" id="hero-img">
+                <script>
+                    document.getElementById('hero-img').src = document.getElementById('hero-preload-link').href;
+                </script>
+                <noscript>
+                    <style>
+                        #hero-img {
+                            display: none;
+                        }
+                    </style>
+                    <img src="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
+                        alt="High Fashion Editorial Cover" width="1920" height="1224">
+                </noscript>
+                <button class="slot-edit-btn hero-edit-btn" id="hero-edit-btn" style="display: none;"
+                    title="Change hero cover image" aria-label="Change hero cover image">✏️</button>
+            </div>
+        </section>
+
+        <!-- Vogue The Studio / Profile Feature (Full Width) -->
+        <section class="vogue-section vogue-profile-spread" id="studio">
+            <div class="profile-spread-container">
+                <div class="profile-image-column">
+                    <div class="profile-image-frame" id="profile-img-container">
+                        <img src="" alt="Stanislav Zhukov Studio" loading="lazy" decoding="async" id="profile-img">
+                        <button class="slot-edit-btn profile-edit-btn" id="profile-edit-btn" style="display: none;"
+                            title="Change profile photo" aria-label="Change profile photo">✏️</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="profile-kicker">CREATIVE DIRECTOR &bull; PROFILE</div>
+                    <h3 class="profile-main-heading">ABOUT STANISLAV</h3>
+                    <div class="profile-body-text">
+                        <p class="profile-statement">
+                            Elevating personal allure into striking, modern visual art.
+                        </p>
+                        <p class="profile-bio">
+                            Operating within contemporary glamour, editorial concepts, and sensual portraiture,
+                            I craft polished visual narratives that honor form, beauty, and emotional
+                            presence. My approach merges clean, controlled studio illumination with cinematic mood,
+                            creating imagery that feels both strikingly modern and effortlessly captivating.
+                        </p>
+                    </div>
+
+                    <div class="profile-cta-group">
+                        <a href="/en/about/" class="vogue-outline-btn">
+                            <span>GET TO KNOW MORE</span>
+                            <span class="btn-arrow">&rarr;</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Areas of Expertise Section -->
+        <section class="vogue-section vogue-disciplines-section" id="services">
+            <div class="vogue-section-header">
+                <h3 class="section-editorial-title">DIRECTIONS</h3>
+                <p class="section-editorial-subtitle">A focused approach to editorial, glamour, sensual, and cosplay
+                    imagery.</p>
+            </div>
+
+            <div class="disciplines-grid">
+
+                <div class="discipline-card">
+                    <button class="discipline-toggle-btn" aria-label="Show Editorial preview image"
+                        title="Preview image" type="button" aria-expanded="false">
+                        <span class="discipline-toggle-icon icon-question">?</span>
+                        <span class="discipline-toggle-icon icon-close">&times;</span>
+                    </button>
+                    <div class="discipline-image-overlay" aria-hidden="true">
+                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335136950_1_cgmpn_1798335133200_349003bb.webp"
+                            alt="Editorial direction preview" class="discipline-overlay-img" loading="lazy"
+                            decoding="async">
+                    </div>
+                    <span class="discipline-num">01</span>
+                    <h4 class="discipline-title">Editorial</h4>
+                    <p class="discipline-desc">Cinematic location portraits and concept-driven shoots featuring
+                        expressive styling and environmental storytelling.</p>
+                </div>
+
+                <div class="discipline-card">
+                    <button class="discipline-toggle-btn" aria-label="Show Glamour preview image" title="Preview image"
+                        type="button" aria-expanded="false">
+                        <span class="discipline-toggle-icon icon-question">?</span>
+                        <span class="discipline-toggle-icon icon-close">&times;</span>
+                    </button>
+                    <div class="discipline-image-overlay" aria-hidden="true">
+                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001828770_3_1igyw_1794001828549_85d855c7.webp"
+                            alt="Glamour direction preview" class="discipline-overlay-img" loading="lazy"
+                            decoding="async">
+                    </div>
+                    <span class="discipline-num">02</span>
+                    <h4 class="discipline-title">Glamour</h4>
+                    <p class="discipline-desc">Form-focused aesthetics and polished beauty captured in playful outfits,
+                        swimwear, and sculpted studio light.</p>
+                </div>
+
+                <div class="discipline-card">
+                    <button class="discipline-toggle-btn" aria-label="Show Sensual preview image" title="Preview image"
+                        type="button" aria-expanded="false">
+                        <span class="discipline-toggle-icon icon-question">?</span>
+                        <span class="discipline-toggle-icon icon-close">&times;</span>
+                    </button>
+                    <div class="discipline-image-overlay" aria-hidden="true">
+                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001822881_0_6yh7c_1794001822847_72744dac.webp"
+                            alt="Sensual direction preview" class="discipline-overlay-img" loading="lazy"
+                            decoding="async">
+                    </div>
+                    <span class="discipline-num">03</span>
+                    <h4 class="discipline-title">Sensual</h4>
+                    <p class="discipline-desc">Intimate, atmospheric portraiture centered on quiet mood, lingerie, and
+                        natural confidence.</p>
+                </div>
+
+                <div class="discipline-card">
+                    <button class="discipline-toggle-btn" aria-label="Show Cosplay preview image" title="Preview image"
+                        type="button" aria-expanded="false">
+                        <span class="discipline-toggle-icon icon-question">?</span>
+                        <span class="discipline-toggle-icon icon-close">&times;</span>
+                    </button>
+                    <div class="discipline-image-overlay" aria-hidden="true">
+                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335135667_0_hptlu_1798335132269_2471b24c.webp"
+                            alt="Cosplay direction preview" class="discipline-overlay-img" loading="lazy"
+                            decoding="async">
+                    </div>
+                    <span class="discipline-num">04</span>
+                    <h4 class="discipline-title">Cosplay</h4>
+                    <p class="discipline-desc">Dynamic character-driven concepts, SFW and NSFW cosplay, expressive
+                        styling, and cinematic world-building.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Featured Curated Works (Dynamic Firestore Gallery - Full Width) -->
+        <section class="vogue-section vogue-archive-section" id="portraits">
+            <div class="vogue-section-header">
+                <h3 class="section-editorial-title">Recent work</h3>
+                <p class="section-editorial-subtitle">Recent visual work spanning editorial concepts, swimwear,
+                    lingerie, and sensual portraiture.</p>
+            </div>
+
+            <!-- Dynamic 8-slot gallery managed by script.js -->
+            <div class="gallery" id="gallery">
+                <!-- Injected dynamically by script.js -->
+            </div>
+
+            <div class="vogue-archive-action">
+                <a href="/en/photoshoots/" class="vogue-solid-btn">EXPLORE FULL PORTFOLIO</a>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modular Shared Footer Component -->
+    <div id="site-footer-slot"></div>
+
+    <!-- Lightbox Modal with Editorial Fine-Art White Frame -->
+    <div id="lightbox" class="lightbox">
+        <span class="close" id="lightbox-close">&times;</span>
+        <div class="lightbox-frame" id="lightbox-frame">
+            <div class="lightbox-img-wrapper">
+                <img class="lightbox-content" id="lightbox-img" alt="Fullscreen View">
+            </div>
+            <div class="lightbox-caption-bar">
+                <span class="lightbox-author">STANISLAV ZHUKOV</span>
+                <span class="lightbox-set-name" id="lightbox-set-name">EDITORIAL ARCHIVE</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Studio Photo Library Modal -->
+    <div class="studio-picker-backdrop" id="studio-gallery-modal" aria-hidden="true" role="dialog" aria-modal="true"
+        aria-labelledby="studio-gallery-title">
+        <div class="studio-picker-window">
+            <!-- Top Bar -->
+            <div class="studio-picker-header">
+                <div class="studio-picker-branding">
+                    <span class="studio-picker-badge">ARCHIVE</span>
+                    <div>
+                        <h3 class="studio-picker-title" id="studio-gallery-title">STUDIO PHOTO LIBRARY</h3>
+                        <p class="studio-picker-subtitle" id="studio-stats-text">Browse photoshoot sets, single shots
+                            &amp; editorial archives</p>
+                    </div>
+                </div>
+
+                <div class="studio-picker-search-bar">
+                    <span class="studio-search-icon">🔍</span>
+                    <input type="text" id="studio-library-search" class="studio-search-input"
+                        placeholder="Search sets, models, themes..."
+                        oninput="window.filterStudioLibrarySets(this.value)">
+                    <button type="button" class="studio-search-clear-btn" id="studio-search-clear-btn"
+                        onclick="window.clearStudioSearch()" style="display:none;"
+                        aria-label="Clear search">&times;</button>
+                </div>
+
+                <div class="studio-picker-header-actions">
+                    <label class="studio-upload-btn" title="Upload local image">
+                        <span>📤 Upload Local</span>
+                        <input type="file" id="modal-image-file-input" accept="image/*" style="display:none;"
+                            onchange="window.handleModalImageUpload(event)">
+                    </label>
+                    <button type="button" class="studio-picker-close-btn" onclick="window.closeStudioGalleryModal()"
+                        aria-label="Close Studio Library">&times;</button>
+                </div>
+            </div>
+
+            <!-- Master-Detail Layout -->
+            <div class="studio-picker-body">
+                <!-- Left Sidebar: Sets Navigation -->
+                <aside class="studio-picker-sidebar" id="studio-picker-sidebar">
+                    <div class="studio-sidebar-header">
+                        <span class="studio-sidebar-heading">PHOTO SETS &amp; ALBUMS</span>
+                        <span class="studio-sidebar-count" id="studio-sidebar-set-count">Loading…</span>
+                    </div>
+
+                    <div class="studio-sidebar-filter-tabs" role="group" aria-label="Filter photo sets by status">
+                        <button type="button" class="studio-filter-tab active" data-filter="all"
+                            onclick="window.setStudioArchiveFilter('all')">All Sets</button>
+                        <button type="button" class="studio-filter-tab" data-filter="active"
+                            onclick="window.setStudioArchiveFilter('active')">Active</button>
+                        <button type="button" class="studio-filter-tab" data-filter="archived"
+                            onclick="window.setStudioArchiveFilter('archived')">📦 Archived</button>
+                    </div>
+
+                    <div class="studio-sets-list" id="studio-sets-list">
+                        <!-- Populated by JS: Set Cards with thumbnail, title, count -->
+                    </div>
+                </aside>
+
+                <!-- Right Detail Panel: Photos in Selected Set -->
+                <main class="studio-picker-canvas">
+                    <!-- Canvas Sub-header -->
+                    <div class="studio-canvas-header">
+                        <div class="studio-canvas-info">
+                            <button type="button" class="studio-mobile-back-btn" id="studio-mobile-back-btn"
+                                onclick="window.switchStudioMobileView('sidebar')" style="display:none;">
+                                ← All Sets
+                            </button>
+                            <div>
+                                <h4 class="studio-current-set-title" id="studio-current-set-title">All Photos</h4>
+                                <div class="studio-current-set-meta" id="studio-current-set-meta">Loading photoshoot
+                                    library…</div>
+                            </div>
+                        </div>
+
+                        <div class="studio-canvas-controls">
+                            <div class="studio-density-toggle" role="group" aria-label="Thumbnail size">
+                                <button type="button" class="studio-density-btn" data-density="compact"
+                                    onclick="window.setStudioGridDensity('compact')"
+                                    title="Compact thumbnails">Compact</button>
+                                <button type="button" class="studio-density-btn active" data-density="normal"
+                                    onclick="window.setStudioGridDensity('normal')"
+                                    title="Standard thumbnails">Normal</button>
+                                <button type="button" class="studio-density-btn" data-density="large"
+                                    onclick="window.setStudioGridDensity('large')"
+                                    title="Large thumbnails">Large</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="upload-status-indicator" class="studio-upload-status"></div>
+
+                    <!-- Scrollable Photo Grid -->
+                    <div class="studio-photos-grid-wrap" id="studio-photos-grid-wrap">
+                        <div class="studio-photos-grid" id="studio-photos-grid">
+                            <!-- Populated with images of active set -->
+                        </div>
+                    </div>
+
+                    <!-- Bottom Selection Action Bar -->
+                    <div class="studio-picker-footer" id="studio-picker-footer">
+                        <div class="studio-selected-preview" id="studio-selected-preview">
+                            <span class="studio-no-selection-hint">Click a photo to select • Double-click to apply
+                                immediately</span>
+                        </div>
+                        <div class="studio-footer-actions">
+                            <button type="button" class="studio-cancel-btn"
+                                onclick="window.closeStudioGalleryModal()">Cancel</button>
+                            <button type="button" class="studio-apply-btn" id="studio-apply-selection-btn"
+                                onclick="window.confirmStudioSelection()" disabled>
+                                ✓ Use Selected Image
+                            </button>
+                        </div>
+                    </div>
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/script.js?v=76"></script>
+</body>
+
+</html>
