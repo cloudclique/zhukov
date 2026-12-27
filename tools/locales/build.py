@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 from html.parser import HTMLParser
+from urllib.parse import urljoin
 from urllib.request import urlopen
 
 from content import fetch_public
@@ -154,6 +155,37 @@ def alternates(name):
         for code, tag in LOCALES.items())
 
 
+# Cache-first clients can keep different releases of dependent modules even
+# under a new query string. Give the deployed files distinct paths instead.
+# Dependencies come first so their new paths also change the importing file.
+GALLERY_ASSETS = (
+    'media-access.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
+    'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery.js',
+    'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
+    'photoshoots/gallery.css',
+)
+ASSET_URL = re.compile(r"""(?<=["'])(?:/(?!/)|\.\.?/)[\w./-]+\.(?:js|css)(?=\?v=)""")
+
+
+def link_assets(source, paths, base=''):
+    def link(match):
+        path = urljoin('/' + base, match[0]).lstrip('/')
+        return '/' + paths[path] if path in paths else match[0]
+    return ASSET_URL.sub(link, source)
+
+
+def publish_gallery_assets():
+    paths = {}
+    for name in GALLERY_ASSETS:
+        source = link_assets(read(name), paths, name)
+        stem, ext = name.rsplit('.', 1)
+        paths[name] = f'{stem}.{digest(source)[:12]}.{ext}'
+        (OUT / paths[name]).write_bytes(source.encode('utf8'))
+    worker = link_assets(read('sw.js'), paths)
+    (OUT / 'sw.js').write_bytes(worker.encode('utf8'))
+    return paths
+
+
 def output(pages, catalogs, public, generated, version, covers):
     samples = prepare(covers)
     OUT.mkdir(exist_ok=True)
@@ -166,12 +198,14 @@ def output(pages, catalogs, public, generated, version, covers):
             for path in (ROOT / folder).glob(ext):
                 (OUT / folder).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, OUT / folder / path.name)
+    paths = publish_gallery_assets()
     for name in ['CNAME', '404.html', *SHARED]:
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, OUT / name)
     for name in PAGES:
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
-        (OUT / name).write_text(embed(name, pages[name].source, covers, samples), 'utf8')
+        result = embed(name, pages[name].source, covers, samples)
+        (OUT / name).write_text(link_assets(result, paths), 'utf8')
 
     common = set(EXTRA)
     for name in SHARED:
@@ -186,6 +220,7 @@ def output(pages, catalogs, public, generated, version, covers):
         table = {**generated.get(code, {}), **catalog}
         for name in PAGES:
             result = embed(name, pages[name].localized(code, table), covers, samples)
+            result = link_assets(result, paths)
             if name != 'mood-dash.html':
                 # The browser sees exactly one language's font declarations.
                 assert result.count(FONT_FALLBACK) == 1, name

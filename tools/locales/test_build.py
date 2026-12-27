@@ -3,7 +3,7 @@ import json
 import re
 import unittest
 
-from build import OUT, PAGES, LOCALES, Page, JS_TEXT, compact, read
+from build import OUT, PAGES, LOCALES, GALLERY_ASSETS, Page, JS_TEXT, compact, digest, read
 from content import collect
 from covers import HOST, public_covers, embed
 
@@ -38,20 +38,39 @@ class BuildTests(unittest.TestCase):
                 self.assertIn(f'hero-img" src="{url}"', page)
                 self.assertNotIn('/paid/', url)
                 self.assertLess(page.index('hero-preload-link'), page.index('/styles.css'))
-            gallery = (OUT / code / 'photoshoots/gallery.html').read_text('utf8')
-            module = re.search(r'src="/(media-access.js\?v=\d+)"', gallery)[1]
-            self.assertIn(module, read('photoshoots/gallery.js'))
+
+    def test_gallery_release(self):
+        worker = (OUT / 'sw.js').read_text('utf8')
+        for name in GALLERY_ASSETS:
+            stem, ext = name.rsplit('.', 1)
+            path = re.search(rf'/({re.escape(stem)}\.([a-f0-9]{{12}})\.{ext})\?v=', worker)
+            self.assertIsNotNone(path, name)
+            source = (OUT / path[1]).read_text('utf8')
+            self.assertEqual(digest(source)[:12], path[2])
+            self.assertNotIn('/' + name + '?v=', worker)
+
+        for code in ('', *LOCALES):
+            for entry in ('script', 'archived', 'gallery'):
+                name = 'index' if entry == 'script' else entry
+                page = (OUT / code / 'photoshoots' / (name + '.html')).read_text('utf8')
+                media = re.search(r'src="/(media-access\.[a-f0-9]{12}\.js\?v=\d+)"', page)[1]
+                main = re.search(rf'src="/(photoshoots/{entry}\.[a-f0-9]{{12}}\.js\?v=\d+)"', page)[1]
+                self.assertIn(f'href="/{main}"', page)
+                self.assertIn(main, worker)
+                self.assertIn(media, worker)
+                module = (OUT / main.split('?')[0]).read_text('utf8')
+                self.assertIn('/' + media, module)
+                access = (OUT / media.split('?')[0]).read_text('utf8')
+                if entry != 'gallery':
+                    cards = re.search(r'/(photoshoots/set-cards\.[a-f0-9]{12}\.js\?v=\d+)', module)[1]
+                    self.assertIn(cards, worker)
+                    self.assertIn('/' + media, (OUT / cards.split('?')[0]).read_text('utf8'))
+                    self.assertIn('export function watchOffer(', access)
 
     def test_set_components(self):
         for file in ('photoshoots/set-cards.js', 'photoshoots/set-cover.js', 'photoshoots/set-cover.css'):
             self.assertEqual((OUT / file).read_text('utf8'), read(file))
         for code in LOCALES:
-            for name in ('photoshoots/index.html', 'photoshoots/archived.html', 'photoshoots/gallery.html'):
-                markup = (OUT / code / name).read_text('utf8')
-                media = re.search(r'src="/(media-access.js\?v=\d+)"', markup)[1]
-                page = re.search(r'src="/(photoshoots/(?:script|archived|gallery).js)\?', markup)[1]
-                self.assertIn(media, read(page))
-                self.assertIn(media, read('photoshoots/set-cards.js'))
             self.assertIn('id="set-cover-field"', (OUT / code / 'upload/index.html').read_text('utf8'))
 
     def test_font_isolation(self):
@@ -87,7 +106,8 @@ class BuildTests(unittest.TestCase):
                     for payload in re.findall(r'<script id="[\w-]+" type="application/json">(.*?)</script>', page, re.S):
                         self.assertIsInstance(json.loads(payload), dict)
                     scripts = r'<script(?![^>]*type="application/json")[^>]*>.*?</script>'
-                    self.assertEqual(re.findall(scripts, page, re.S), re.findall(scripts, read(name), re.S))
+                    original = re.sub(r'\.[a-f0-9]{12}(?=\.js\?v=)', '', page)
+                    self.assertEqual(re.findall(scripts, original, re.S), re.findall(scripts, read(name), re.S))
                     for src in re.findall(r'<(?:script|link)\b[^>]*?(?:href|src)="(/[^"?]+[.](?:js|css))', page):
                         self.assertTrue((OUT / src[1:]).is_file(), src)
         for private in ('.github', '.git', '.locale-work', 'tools', 'studio.things'):
@@ -130,7 +150,7 @@ class BuildTests(unittest.TestCase):
                     self.assertEqual(re.findall(r'data-view="(.*?)"', page), ['flow', 'sets'])
                     self.assertEqual(page.count('id="theme-filter"'), 1)
                     self.assertNotIn('id="polaroid-grid"', page)
-                    self.assertIn('/photoshoots/collection.css', page)
+                    self.assertRegex(page, r'/photoshoots/collection\.[a-f0-9]{12}\.css')
                     if code != 'en':
                         self.assertNotIn('aria-label="Filter by theme"', page)
                         self.assertNotIn('>All themes</option>', page)
