@@ -1,3 +1,4 @@
+import { coverPicker, uploadCover, checkCoverChange, retireCover } from "../photoshoots/set-cover.js?v=1";
 import { prices } from "../collection-shop.js?v=3";
 import { saveOrder } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -22,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const categoryGroup = document.getElementById('category-group');
     const categoryInput = document.getElementById('category-input');
+    const coverField = document.getElementById('set-cover-field');
+    const cover = coverPicker(coverField);
+    let coverTarget = '';
     const categoryDropdown = document.getElementById('category-dropdown');
     const categoryDropdownToggle = document.getElementById('category-dropdown-toggle');
 
@@ -73,6 +77,12 @@ document.addEventListener('DOMContentLoaded', () => {
             tr('Locked') + ' ' + (selectedFiles.length - freeFiles.size) + '  /  18+ ' + adultFiles.size;
     }
     function syncSale(item) {
+        const name = categoryInput.value.trim();
+        const key = item?.id || '';
+        coverField.hidden = !name || item?.isSingleShots || /^(single shots|moodboard_images)$/i.test(name)
+            || /^moodboard_images$/i.test(key);
+        if (coverField.hidden || key !== coverTarget) cover.reset(item?.setCoverUrl);
+        coverTarget = key;
         const sale = item?.sale;
         if ((sale?.id || null) !== lastSale) freeFiles.clear();
         lastSale = sale?.id || null;
@@ -758,6 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         modelDisplay,
                         metaLabel,
                         sale: data.sale,
+                        setCoverUrl: data.setCoverUrl || '',
                         persisted: true,
                         thumbUrls: data.thumbUrls || {},
                         aspectRatios: data.aspectRatios || {}
@@ -1167,11 +1178,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const isArchived = archiveInput ? Boolean(archiveInput.checked) : false;
         const date = new Date().toISOString();
 
+        const coverFile = stableDocId && !coverField.hidden ? cover.file : null;
         const isPaid = paid.checked;
         const pricing = prices(Math.round(price.valueAsNumber * 100),
             discount.value ? Math.round(discount.valueAsNumber * 100) : null);
         const amount = pricing?.price;
         const invalid = message => { statusMsg.textContent = message; };
+        if (coverFile && isPaid && selectedFiles.some(file => !freeFiles.has(file) &&
+            file.name === coverFile.name && file.size === coverFile.size && file.lastModified === coverFile.lastModified))
+            return invalid(tr('Choose a different public cover. This photo is locked.'));
         if (isAdult && (!isPaid || [...adultFiles].some(file => freeFiles.has(file))))
             return invalid(tr('Adult photos must stay paid.'));
         if (isPaid && (!stableDocId || /^moodboard_images$/i.test(stableDocId)))
@@ -1204,6 +1219,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isPaid && !isArchived && !targetSet?.isArchived && !config.payments)
                 throw new Error(tr('Checkout is not connected. Save paid photos in the archive for now.'));
             const verifyTarget = current => {
+                if (coverFile) checkCoverChange(current.data(), targetSet?.setCoverUrl);
                 const expected = targetSet?.sale;
                 const actual = current.data()?.sale;
                 if ((isNewSet && current.exists()) || (targetSet?.persisted && !current.exists()) ||
@@ -1216,6 +1232,12 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             if (stableDocId) {
                 verifyTarget(await getDoc(doc(db, 'photo_sets', stableDocId)));
+            }
+
+            let coverUrl;
+            if (coverFile) {
+                statusMsg.textContent = tr('Uploading cover…');
+                coverUrl = await uploadCover(coverFile, stableDocId);
             }
 
             // Process and Upload Sequentially
@@ -1347,6 +1369,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 if (sale) baseData.sale = sale;
+                if (coverUrl) baseData.setCoverUrl = coverUrl;
 
                 if (isNewSet) {
                     baseData.date = date;
@@ -1364,10 +1387,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 const adultUrls = uploadedItems.filter(i => i.adult && i.locked).map(i => i.url);
                 if (adultUrls.length) baseData.adultUrls = arrayUnion(...adultUrls);
                 if (isArchived && !isNewSet) baseData.archivedUrls = arrayUnion(...reversedBatch);
-                await runTransaction(db, async tx => {
-                    verifyTarget(await tx.get(photoSetRef));
+                const previous = await runTransaction(db, async tx => {
+                    const snap = await tx.get(photoSetRef);
+                    verifyTarget(snap);
                     tx.set(photoSetRef, baseData, { merge: true });
+                    return snap.data();
                 });
+                if (coverUrl && previous) retireCover(previous.setCoverUrl, coverUrl, previous.urls).catch(console.warn);
             }
 
             // 4. Update metadata tags
@@ -1390,13 +1416,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 paid.checked = false;
                 price.value = discount.value = '';
                 clearThumbnails();
+                categoryInput.value = '';
+                cover.reset();
                 syncSale(null);
                 uploading = uploadSection.inert = false;
                 dropZone.querySelector('p').style.display = 'block';
                 uploadBtn.disabled = true;
                 uploadBtn.innerText = 'Upload Photo';
                 statusMsg.innerHTML = '';
-                categoryInput.value = '';
                 modelInput.value = '';
                 themeInput.value = '';
                 activeExistingSet = null;

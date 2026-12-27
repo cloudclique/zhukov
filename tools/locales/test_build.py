@@ -42,6 +42,18 @@ class BuildTests(unittest.TestCase):
             module = re.search(r'src="/(media-access.js\?v=\d+)"', gallery)[1]
             self.assertIn(module, read('photoshoots/gallery.js'))
 
+    def test_set_components(self):
+        for file in ('photoshoots/set-cards.js', 'photoshoots/set-cover.js', 'photoshoots/set-cover.css'):
+            self.assertEqual((OUT / file).read_text('utf8'), read(file))
+        for code in LOCALES:
+            for name in ('photoshoots/index.html', 'photoshoots/archived.html', 'photoshoots/gallery.html'):
+                markup = (OUT / code / name).read_text('utf8')
+                media = re.search(r'src="/(media-access.js\?v=\d+)"', markup)[1]
+                page = re.search(r'src="/(photoshoots/(?:script|archived|gallery).js)\?', markup)[1]
+                self.assertIn(media, read(page))
+                self.assertIn(media, read('photoshoots/set-cards.js'))
+            self.assertIn('id="set-cover-field"', (OUT / code / 'upload/index.html').read_text('utf8'))
+
     def test_font_isolation(self):
         packs = {'ru': 'cyr', 'ua': 'cyr', 'cn': 'cn', 'jp': 'jp', 'ko': 'ko', 'th': 'th', 'vi': 'vi'}
         for code in LOCALES:

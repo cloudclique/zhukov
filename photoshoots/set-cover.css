@@ -1,0 +1,39 @@
+#set-cover-field[hidden], .cover-picker [hidden] { display: none; }
+.cover-picker, .media-modal .cover-picker {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: .6rem;
+    margin: .55rem 0 0;
+    min-width: 0;
+}
+.cover-picker img {
+    display: block;
+    width: 100%;
+    max-width: 360px;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: 0;
+    background: #efedea;
+}
+.cover-picker button, .media-modal .cover-picker button {
+    background: white;
+    padding: .65rem 1rem;
+    border: 1px solid #222;
+    border-radius: 0;
+    color: #141414;
+    font: 600 .8rem/1.35 Inter, sans-serif;
+    min-height: 42px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.cover-picker p, .media-modal .cover-picker p {
+    flex-basis: 100%;
+    margin: 0;
+    font: 400 .8rem/1.45 Inter, sans-serif;
+    color: #595959;
+}
+.cover-editor { margin: auto; }
+.cover-editor [role="status"]:empty { display: none; }
+.cover-editor button:disabled { opacity: .55; cursor: default; }

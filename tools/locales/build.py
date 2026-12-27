@@ -136,7 +136,9 @@ JS_TEXT = re.compile(
 def script_source(name):
     files = re.findall(r'<script[^>]+src="/([^"?]+\.js)', read(name))
     if name in ('photoshoots/index.html', 'photoshoots/archived.html'):
-        files.append('photoshoots/collection.js')
+        files.extend(['photoshoots/collection.js', 'photoshoots/set-cards.js'])
+    if name in ('photoshoots/gallery.html', 'upload/index.html'):
+        files.append('photoshoots/set-cover.js')
     if name.startswith(('photoshoots/', 'basket/', 'payment/')):
         files.append('collection-shop.js')
     if name == 'photoshoots/gallery.html':

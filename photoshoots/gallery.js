@@ -1,5 +1,5 @@
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
-import { addSetDownload } from "../media-access.js?v=4";
+import { addSetDownload, setPhotoSource } from "../media-access.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -9,7 +9,7 @@ import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorke
 import { setRatio } from "./image-ratios.js";
 import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
-import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
+import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
 
 // --- CONFIGURATION ---
 // Change this number to control the maximum columns in Flow View (default: 5):
@@ -153,7 +153,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
         lightboxImg.dataset.collection = categoryId || '';
-        lightboxImg.src = targetSrc;
+        setPhotoSource(lightboxImg, targetSrc);
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();
         const validModel = (rawModel && rawModel.toLowerCase() !== 'unknown' && rawModel.toLowerCase() !== 'mixed' && rawModel !== '/') ? rawModel : '';
@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         setTimeout(() => {
             lightbox.style.display = 'none';
-            if (lightboxImg) lightboxImg.src = '';
+            if (lightboxImg) setPhotoSource(lightboxImg, '');
             if (lightboxSetName) lightboxSetName.textContent = 'GALLERY';
         }, 300);
     };
@@ -344,12 +344,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 img.onload = () => imageReady(wrapper, img);
                 img.onerror = () => {
                     img.onerror = null;
-                    if (img.getAttribute('src') !== u) img.src = u;
+                    if (img.getAttribute('src') !== u) setPhotoSource(img, u);
                     else wrapper.classList.add('img-loaded');
                 };
                 const src = cached.previewThumbs?.[idx] || derivedThumb;
                 previewImages.set(u, { img, src });
-                img.src = src;
+                setPhotoSource(img, src);
                 wrapper.addEventListener('click', () => openLightbox(img, cached.categoryName || 'GALLERY', categoryId, ''));
                 wrapper.appendChild(img);
                 gridContainer.appendChild(wrapper);
@@ -1381,8 +1381,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const tools = document.createElement('div');
             tools.className = 'gallery-commerce';
-            if (editor) editor.editPrice(tools);
-            else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
+            if (editor) {
+                editor.editPrice(tools);
+                const { editCover } = await import('./set-cover.js?v=1');
+                if (currentReqId !== loadGalleryReqId) return;
+                editCover(tools, categoryId, setData, loadGallery);
+            } else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
             if (!/^moodboard_images$/i.test(categoryId)) {
                 addSetDownload(tools, categoryId, categoryName, () => currentUrls);
             }
@@ -1979,7 +1983,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             if (img && img.dataset.src) {
                                 const targetSrc = img.dataset.src;
                                 img.removeAttribute('data-src');
-                                img.src = targetSrc;
+                                setPhotoSource(img, targetSrc);
                                 if (img.complete) imageReady(wrapper, img);
                             }
                             observer.unobserve(wrapper);
@@ -2021,7 +2025,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         img.loading = 'eager';
                         img.decoding = 'async';
                         img.setAttribute('fetchpriority', 'high');
-                        img.src = displaySrc;
+                        setPhotoSource(img, displaySrc);
                     } else {
                         img.dataset.src = displaySrc;
                         img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'%3E%3C/svg%3E";
@@ -2037,7 +2041,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     img.addEventListener('error', () => {
                         if (img.src && !img.src.startsWith('data:image/svg+xml')) {
                             if (img.src !== url) {
-                                img.src = url;
+                                setPhotoSource(img, url);
                                 return;
                             }
                             wrapper.classList.add('img-loaded');
