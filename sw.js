@@ -1,7 +1,7 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v110';
-const CACHE_NAME_IMAGES = 'zhukov-images-v2';
+const CACHE_NAME_STATIC = 'zhukov-static-v111';
+const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.css?v=75', '/language.css?v=4', '/site-components.js?v=51', '/script.js?v=77',
     '/gallery-data.js?v=1', '/media-access.js?v=1', '/media-access.css?v=1', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
@@ -13,7 +13,7 @@ const PHOTO_ASSETS = [
 ];
 const PAGE_ASSETS = {
     '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/script.js?v=66', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=48', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=49', ...PHOTO_ASSETS],
     '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/archived.js?v=64', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=75', '/about/about.js?v=75',
@@ -129,7 +129,7 @@ self.addEventListener('fetch', event => {
     if (request.method !== 'GET' || request.headers.has('Range') || request.headers.has('Authorization')) return;
     const url = new URL(request.url);
     const local = url.origin === self.location.origin;
-    if (url.pathname.startsWith('/collections/v1/')) return;
+    if (url.hostname === 'zhukov-studio.dener4826.workers.dev' || url.pathname.startsWith('/collections/v1/')) return;
 
     if (local && (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/'))) {
         event.respondWith(fetchPage(event, url));
