@@ -24,8 +24,8 @@ const PAGE_ASSETS = {
     '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=46'],
     '/promotion/': ['/promotion/promotion.css?v=3.0', '/promotion/promotion.js?v=3.1'],
     '/upload/': ['/upload/upload.css?v=26', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
-    '/moodboard/': ['/moodboard/moodboard.css?v=61', '/moodboard/moodboard.js?v=2.3', '/cloudflare-storage.js'],
-    '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=2']
+    '/moodboard/': ['/moodboard/moodboard.css?v=61', '/moodboard/moodboard.js?v=2.4', '/cloudflare-storage.js'],
+    '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=3']
 };
 
 const pagePath = url => url.pathname.replace(/\/index\.html$/, '/');

@@ -1284,8 +1284,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const card = document.createElement('div');
             card.className = 'board-card';
             
-            const elemCount = (board.elements || []).length;
-            const collabsCount = (board.trustedEmails || []).length;
+            const elemCount = board.elementCount ?? (board.elements || []).length;
+            const collabsCount = board.collaboratorCount ?? (board.trustedEmails || []).length;
 
             card.innerHTML = `
                 <div>
@@ -1373,7 +1373,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Admin sees all. Regular user sees if in trustedUsers or trustedEmails
                 if (currentIsAdmin || trustedUsers.includes(currentUser.uid) || trustedEmails.includes(userEmail)) {
-                    userBoards.push({ id: docSnap.id, ...data });
+                    userBoards.push({
+                        id: docSnap.id,
+                        title: data.title,
+                        description: data.description,
+                        elementCount: (data.elements || []).length,
+                        collaboratorCount: (data.trustedEmails || []).length
+                    });
                 }
             });
 
@@ -1540,7 +1546,44 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Open & Realtime Sync of a Moodboard Canvas ---
+    // Give the first images a short head start without preloading the entire board.
+    // Listen on the actual canvas images so native lazy loading stays in control.
+    let boardGeneration = 0;
+    function finishBoardLoad(generation) {
+        const pending = [];
+        for (const img of elementsContainer.querySelectorAll('.board-element-image img')) {
+            if (pending.length === 6) break;
+            if (!img.complete) pending.push(img);
+        }
+
+        const finish = () => {
+            clearTimeout(timeout);
+            for (const img of pending) {
+                img.removeEventListener('load', onReady);
+                img.removeEventListener('error', onReady);
+            }
+            if (generation === boardGeneration) moodboardLoader.complete();
+        };
+        let loaded = 0;
+        const onReady = () => {
+            if (generation !== boardGeneration) return finish();
+            loaded++;
+            moodboardLoader.setProgress(55 + 35 * loaded / pending.length, `Preloading media (${loaded}/${pending.length})...`);
+            if (loaded === pending.length) finish();
+        };
+        const timeout = setTimeout(finish, 500);
+        for (const img of pending) {
+            img.addEventListener('load', onReady);
+            img.addEventListener('error', onReady);
+        }
+        if (!pending.length) finish();
+    }
+
     const openMoodboard = (boardId) => {
+        const generation = ++boardGeneration;
+        cancelElementGesture();
+        stopViewportAnimation();
+        scheduleViewportPaint.cancel();
         activeBoardId = boardId;
         activeBoardCanEdit = false;
         isGroupsSidebarManuallyClosed = false;
@@ -1565,6 +1608,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btnBoardSettings.style.display = 'none';
         }
 
+        let isFirstLoadForBoard = true;
         // Instant Cache Loading for this board
         const cachedBoard = getCachedData(`moodboard_board_${boardId}`);
 
@@ -1581,11 +1625,13 @@ document.addEventListener('DOMContentLoaded', () => {
             moodboardLoader.setProgress(40, 'Rendering cached workspace...');
             renderCanvasElements(activeBoardData.elements || []);
             renderDrawingPaths(activeBoardData.drawingPaths || []);
-            renderGroupTags();
             syncBoardPermissions();
+            if (generation !== boardGeneration) return;
             // Automatically reset/fit view to framed elements on opening
             requestAnimationFrame(() => {
-                fitViewToElements(activeBoardData.elements, activeBoardData.drawingPaths, false);
+                if (generation === boardGeneration && isFirstLoadForBoard) {
+                    fitViewToElements(activeBoardData.elements, activeBoardData.drawingPaths, false);
+                }
             });
         } else {
             centerViewport();
@@ -1596,13 +1642,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const newUrl = boardId.startsWith('local_') ? '/moodboard/' : `/moodboard/?id=${boardId}`;
         history.pushState({ boardId }, '', newUrl);
 
-        let isFirstLoadForBoard = true;
-
         // Listen for Realtime updates from Firestore
         if (unsubscribeBoardSnapshot) unsubscribeBoardSnapshot();
         const boardRef = doc(db, 'moodboards', boardId);
 
-        unsubscribeBoardSnapshot = onSnapshot(boardRef, async (docSnap) => {
+        unsubscribeBoardSnapshot = onSnapshot(boardRef, (docSnap) => {
+            if (generation !== boardGeneration) return;
             if (!docSnap.exists()) {
                 moodboardLoader.hide();
                 showToast('Moodboard not found or was deleted.');
@@ -1641,55 +1686,24 @@ document.addEventListener('DOMContentLoaded', () => {
             // Sync role badge, toolbar, settings visibility, and view mode
             syncBoardPermissions();
 
-            // Preload media assets on first load to provide accurate progress feedback
+            if (generation !== boardGeneration) return;
             if (isFirstLoadForBoard) {
                 moodboardLoader.setProgress(55, 'Composing layout & checking assets...');
-
-                const imageElements = (activeBoardData.elements || []).filter(it => it.type === 'image' && it.content);
-                if (imageElements.length > 0) {
-                    let loadedCount = 0;
-                    const totalImages = imageElements.length;
-                    const imagePromises = imageElements.map((item) => {
-                        return new Promise((resolve) => {
-                            const img = new Image();
-                            img.onload = img.onerror = () => {
-                                loadedCount++;
-                                const pct = 55 + Math.round((loadedCount / totalImages) * 35); // 55% -> 90%
-                                moodboardLoader.setProgress(pct, `Preloading media (${loadedCount}/${totalImages})...`);
-                                resolve();
-                            };
-                            img.src = item.content;
-                        });
-                    });
-
-                    // Race with a 2.5s maximum timeout so loading screen never hangs on slow/broken links
-                    await Promise.race([
-                        Promise.allSettled(imagePromises),
-                        new Promise(r => setTimeout(r, 2500))
-                    ]);
-                } else {
-                    moodboardLoader.setProgress(85, 'Composing visual elements...');
-                }
             }
 
-            renderCanvasElements(activeBoardData.elements || []);
-            renderDrawingPaths(activeBoardData.drawingPaths || []);
-            renderGroupTags();
-            setCachedData(`moodboard_board_${boardId}`, activeBoardData);
-
+            renderCanvasElements(activeBoardData.elements);
+            renderDrawingPaths(activeBoardData.drawingPaths);
             if (isFirstLoadForBoard) {
                 isFirstLoadForBoard = false;
-                moodboardLoader.setProgress(95, 'Fitting canvas view...');
-                // Automatically perform "reset view" to fit all elements cleanly into view
-                setTimeout(() => {
-                    fitViewToElements(activeBoardData?.elements, activeBoardData?.drawingPaths, false);
-                }, 80);
-                setTimeout(() => {
-                    fitViewToElements(activeBoardData?.elements, activeBoardData?.drawingPaths, false);
-                    moodboardLoader.complete();
-                }, 220);
+                requestAnimationFrame(() => {
+                    if (generation !== boardGeneration) return;
+                    fitViewToElements(activeBoardData.elements, activeBoardData.drawingPaths, false);
+                    finishBoardLoad(generation);
+                });
             }
+            setCachedData(`moodboard_board_${boardId}`, activeBoardData);
         }, (error) => {
+            if (generation !== boardGeneration) return;
             console.error("Realtime sync error:", error);
             moodboardLoader.hide();
             showToast("Access denied or permission issue.");
@@ -1698,6 +1712,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const exitBoardToDashboard = async () => {
+        boardGeneration++;
         moodboardLoader.hide();
         if (activeBoardId && activeBoardData && activeBoardCanEdit) {
             await cleanAndSaveBoard();
@@ -1729,18 +1744,61 @@ document.addEventListener('DOMContentLoaded', () => {
     let initialPinchCenter = { x: 0, y: 0 };
     let lastTouchCenter = null;
 
+    // Pointer events can arrive faster than the screen refreshes. Keep the latest
+    // input and allow a final synchronous paint before recording an edit.
+    function frameTask(paint) {
+        let frame = null;
+        let latest;
+        function run() {
+            const value = latest;
+            latest = undefined;
+            frame = null;
+            paint(value);
+        }
+        function schedule(value) {
+            latest = value;
+            if (frame === null) frame = requestAnimationFrame(run);
+        }
+        schedule.flush = () => {
+            if (frame === null) return;
+            cancelAnimationFrame(frame);
+            run();
+        };
+        schedule.cancel = () => {
+            if (frame !== null) cancelAnimationFrame(frame);
+            frame = null;
+            latest = undefined;
+        };
+        return schedule;
+    }
+
+    // Only the world moves during gestures. Share the viewport read for one frame.
+    let inputRect = null;
+    function getInputRect() {
+        if (!inputRect) {
+            inputRect = canvasViewport.getBoundingClientRect();
+            requestAnimationFrame(() => { inputRect = null; });
+        }
+        return inputRect;
+    }
+    window.addEventListener('resize', () => { inputRect = null; });
+
     // --- Canvas Viewport Navigation (Pan & Zoom) ---
     const updateViewportTransform = () => {
         canvasWorld.style.transform = `translate(${viewportPanX}px, ${viewportPanY}px) scale(${viewportScale})`;
-        hudZoomDisplay.textContent = `${Math.round(viewportScale * 100)}%`;
-        if (typeof updateEraserCursor === 'function') {
-            updateEraserCursor();
-        }
+        const zoom = `${Math.round(viewportScale * 100)}%`;
+        if (hudZoomDisplay.textContent !== zoom) hudZoomDisplay.textContent = zoom;
+        if (activeTool === 'eraser') updateEraserCursor();
     };
 
+    const scheduleViewportPaint = frameTask(updateViewportTransform);
     let viewportAnimId = null;
+    const stopViewportAnimation = () => {
+        if (viewportAnimId !== null) cancelAnimationFrame(viewportAnimId);
+        viewportAnimId = null;
+    };
     const animateViewportTo = (targetPanX, targetPanY, targetScale) => {
-        if (viewportAnimId) cancelAnimationFrame(viewportAnimId);
+        stopViewportAnimation();
         const startPanX = viewportPanX;
         const startPanY = viewportPanY;
         const startScale = viewportScale;
@@ -1888,22 +1946,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const zoomAroundPoint = (screenX, screenY, newScale) => {
         newScale = Math.max(0.05, Math.min(4.0, newScale));
-        const rect = canvasViewport.getBoundingClientRect();
+        const rect = getInputRect();
         const mouseX = screenX - rect.left;
         const mouseY = screenY - rect.top;
 
         viewportPanX = mouseX - (mouseX - viewportPanX) * (newScale / viewportScale);
         viewportPanY = mouseY - (mouseY - viewportPanY) * (newScale / viewportScale);
         viewportScale = newScale;
-        updateViewportTransform();
+        stopViewportAnimation();
+        scheduleViewportPaint();
     };
 
     hudZoomIn.addEventListener('click', () => {
-        const rect = canvasViewport.getBoundingClientRect();
+        const rect = getInputRect();
         zoomAroundPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, viewportScale + 0.2);
     });
     hudZoomOut.addEventListener('click', () => {
-        const rect = canvasViewport.getBoundingClientRect();
+        const rect = getInputRect();
         zoomAroundPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, viewportScale - 0.2);
     });
     hudResetView.addEventListener('click', () => {
@@ -1919,6 +1978,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }, { passive: false });
 
     // Touch & Pinch-to-zoom and Two-Finger Pan on Mobile / Tablets
+    const cancelElementGesture = () => {
+        handleElementDragMove.cancel();
+        handleElementTransformMove.cancel();
+        isDraggingElement = false;
+        isTransformingElement = false;
+        elementsContainer.classList.remove('is-dragging-active');
+    };
+
     const handleTouchStartGlobal = (e) => {
         for (let i = 0; i < e.changedTouches.length; i++) {
             const touch = e.changedTouches[i];
@@ -1938,12 +2005,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (selectionMarquee) selectionMarquee.classList.remove('active');
             }
             // Cancel any element drag or transform immediately
-            if (isDraggingElement) isDraggingElement = false;
-            if (isTransformingElement) isTransformingElement = false;
+            if (isDraggingElement || isTransformingElement) cancelElementGesture();
             if (isDrawingStroke) endStroke();
 
-            // Deselect any selected note or image during 2-finger camera gesture
-            deselectAll();
+            stopViewportAnimation();
+            if (selectedElementIds.size || selectedElementId) deselectAll();
 
             if (e.touches && e.touches.length >= 2) {
                 const t1 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -1964,8 +2030,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    canvasViewport.addEventListener('touchstart', handleTouchStartGlobal, { passive: false });
-    window.addEventListener('touchstart', handleTouchStartGlobal, { passive: true });
+    window.addEventListener('touchstart', handleTouchStartGlobal, { passive: true, capture: true });
 
     canvasViewport.addEventListener('touchmove', (e) => {
         if (activeTouches.size >= 2 || (e.touches && e.touches.length >= 2)) {
@@ -1975,8 +2040,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 isMarqueeSelecting = false;
                 if (selectionMarquee) selectionMarquee.classList.remove('active');
             }
-            if (isDraggingElement) isDraggingElement = false;
-            if (isTransformingElement) isTransformingElement = false;
+            if (isDraggingElement || isTransformingElement) cancelElementGesture();
 
             if (e.touches && e.touches.length >= 2) {
                 e.preventDefault();
@@ -2024,10 +2088,8 @@ document.addEventListener('DOMContentLoaded', () => {
             isPanning = false;
         }
     };
-    canvasViewport.addEventListener('touchend', handleTouchEnd);
-    canvasViewport.addEventListener('touchcancel', handleTouchEnd);
-    window.addEventListener('touchend', handleTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true, capture: true });
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true, capture: true });
 
     // Viewport Panning Drag (Middle click, Spacebar + Click, or Move Tool)
     let isSpacePressed = false;
@@ -2100,7 +2162,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Helper: Convert Screen coords to Canvas World coords
     const screenToWorld = (screenX, screenY) => {
-        const rect = canvasViewport.getBoundingClientRect();
+        const rect = getInputRect();
         const xInViewport = screenX - rect.left;
         const yInViewport = screenY - rect.top;
         return {
@@ -2121,7 +2183,7 @@ document.addEventListener('DOMContentLoaded', () => {
             lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
         }
         if (lastPointerPos) {
-            const rect = canvasViewport.getBoundingClientRect();
+            const rect = getInputRect();
             if (lastPointerPos.clientX < rect.left || lastPointerPos.clientX > rect.right ||
                 lastPointerPos.clientY < rect.top || lastPointerPos.clientY > rect.bottom) {
                 eraserCursor.classList.remove('visible');
@@ -2138,14 +2200,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // Track pointer movement across viewport and window for smooth continuous eraser circle display
+    const scheduleEraserCursor = frameTask(updateEraserCursor);
     window.addEventListener('pointermove', (e) => {
         if (activeTool === 'eraser' && !isPanning) {
-            updateEraserCursor(e);
+            scheduleEraserCursor(e);
         }
     });
 
     canvasViewport.addEventListener('pointerleave', () => {
+        scheduleEraserCursor.cancel();
         if (eraserCursor) eraserCursor.classList.remove('visible');
     });
 
@@ -2272,6 +2335,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Precision Vector Eraser & Freehand Pen Drawing Layer ---
     let eraserInitialSnapshot = null;
     let prevEraserPos = null;
+    const paintErasedPaths = frameTask(() => renderDrawingPaths(activeBoardData.drawingPaths));
 
     const eraseStrokesAlongSegment = (pA, pB, radius) => {
         if (!activeBoardData || !activeBoardData.drawingPaths || activeBoardData.drawingPaths.length === 0) {
@@ -2396,8 +2460,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         if (anyChanged) {
+            // The eraser replaces paths and never edits a saved point in place.
+            // Keep the original geometry for undo only once a stroke is hit.
+            if (!eraserInitialSnapshot) {
+                eraserInitialSnapshot = activeBoardData.drawingPaths.map(path => ({ ...path }));
+            }
             activeBoardData.drawingPaths = newDrawingPaths;
-            renderDrawingPaths(activeBoardData.drawingPaths);
+            paintErasedPaths();
 
             if (erasedIds.size > 0 && selectedElementIds.size > 0) {
                 erasedIds.forEach(id => selectedElementIds.delete(id));
@@ -2414,6 +2483,9 @@ document.addEventListener('DOMContentLoaded', () => {
         return anyChanged;
     };
 
+    let strokeData = '';
+    const paintStroke = frameTask(() => activeStrokePath.setAttribute('d', strokeData));
+
     const startStroke = (e) => {
         if (!activeBoardCanEdit) return;
         if (activeTool !== 'pen' && activeTool !== 'eraser') return;
@@ -2425,13 +2497,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 activeBoardData = getOrCreateLocalBoard();
                 activeBoardId = activeBoardData.id;
             }
-            eraserInitialSnapshot = JSON.parse(JSON.stringify(activeBoardData.drawingPaths || []));
+            eraserInitialSnapshot = null;
             prevEraserPos = pos;
             eraseStrokesAlongSegment(pos, pos, eraserSize / 2);
         } else {
             currentStrokePoints = [pos];
             if (activeStrokePath) {
-                activeStrokePath.setAttribute('d', `M ${pos.x} ${pos.y}`);
+                strokeData = `M ${pos.x} ${pos.y}`;
+                activeStrokePath.setAttribute('d', strokeData);
                 activeStrokePath.setAttribute('stroke', penColor);
                 activeStrokePath.setAttribute('stroke-width', penSize);
                 activeStrokePath.style.display = 'block';
@@ -2453,8 +2526,8 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             currentStrokePoints.push(pos);
             if (activeStrokePath) {
-                const prevD = activeStrokePath.getAttribute('d') || `M ${pos.x} ${pos.y}`;
-                activeStrokePath.setAttribute('d', `${prevD} L ${pos.x} ${pos.y}`);
+                strokeData += ` L ${pos.x} ${pos.y}`;
+                paintStroke();
             }
         }
     };
@@ -2464,25 +2537,24 @@ document.addEventListener('DOMContentLoaded', () => {
         isDrawingStroke = false;
 
         if (activeStrokePath) {
+            paintStroke.cancel();
+            strokeData = '';
             activeStrokePath.setAttribute('d', '');
             activeStrokePath.style.display = 'none';
         }
 
         if (activeTool === 'eraser') {
             prevEraserPos = null;
+            paintErasedPaths.flush();
             if (eraserInitialSnapshot && activeBoardData) {
-                const currentJson = JSON.stringify(activeBoardData.drawingPaths || []);
-                const initialJson = JSON.stringify(eraserInitialSnapshot);
-                if (currentJson !== initialJson) {
-                    recordAction({
-                        type: 'ERASE_STROKES',
-                        fromPaths: eraserInitialSnapshot,
-                        toPaths: JSON.parse(currentJson)
-                    });
-                    await queueSaveBoard();
-                }
+                recordAction({
+                    type: 'ERASE_STROKES',
+                    fromPaths: eraserInitialSnapshot,
+                    toPaths: activeBoardData.drawingPaths.map(path => ({ ...path }))
+                });
+                eraserInitialSnapshot = null;
+                await queueSaveBoard();
             }
-            eraserInitialSnapshot = null;
         } else {
             if (currentStrokePoints.length > 1) {
                 if (!activeBoardData) {
@@ -2518,6 +2590,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function hitTestDrawingPath(worldPos, path) {
         if (!path || !path.points || path.points.length < 2 || path.isEraser) return false;
         const threshold = Math.max(10, (path.size || 6) / 2 + 8);
+        const box = getPathBoundingBox(path);
+        if (worldPos.x < box.x - threshold || worldPos.x > box.x + box.width + threshold ||
+            worldPos.y < box.y - threshold || worldPos.y > box.y + box.height + threshold) return false;
         for (let i = 0; i < path.points.length - 1; i++) {
             if (distToSegment(worldPos, path.points[i], path.points[i + 1]) <= threshold) {
                 return true;
@@ -2526,8 +2601,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return false;
     }
 
+    // Completed strokes replace their points array on move, resize and undo.
+    const pathBounds = new WeakMap();
     function getPathBoundingBox(path) {
         if (!path || !path.points || path.points.length === 0) return null;
+        const cached = pathBounds.get(path.points);
+        if (cached && cached.size === path.size) return cached.box;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         path.points.forEach(pt => {
             minX = Math.min(minX, pt.x);
@@ -2536,7 +2615,7 @@ document.addEventListener('DOMContentLoaded', () => {
             maxY = Math.max(maxY, pt.y);
         });
         const pad = Math.max(6, (path.size || 6) / 2 + 4);
-        return {
+        const box = {
             x: Math.round(minX - pad),
             y: Math.round(minY - pad),
             width: Math.max(24, Math.round(maxX - minX + pad * 2)),
@@ -2544,30 +2623,62 @@ document.addEventListener('DOMContentLoaded', () => {
             cx: (minX + maxX) / 2,
             cy: (minY + maxY) / 2
         };
+        pathBounds.set(path.points, { size: path.size, box });
+        return box;
     }
 
-    // Render all saved drawing paths onto vector SVG layer
+    // Snapshots supply fresh arrays even when the path hasn't changed.
+    function samePoints(a, b) {
+        return a === b || (a && a.length === b.length &&
+            a.every((pt, i) => pt.x === b[i].x && pt.y === b[i].y));
+    }
+
+    let renderedPaths = new Map();
     const renderDrawingPaths = (paths) => {
         if (!drawingPathsGroup) return;
-        drawingPathsGroup.innerHTML = '';
-
-        (paths || []).forEach(path => {
-            if (path.isEraser || !path.points || path.points.length < 2) return;
-            const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            let d = `M ${path.points[0].x} ${path.points[0].y}`;
-            for (let i = 1; i < path.points.length; i++) {
-                d += ` L ${path.points[i].x} ${path.points[i].y}`;
+        const next = new Map();
+        for (const path of paths || []) {
+            if (path.isEraser || !path.points || path.points.length < 2) continue;
+            const key = path.id && !next.has(path.id) ? path.id : path;
+            let entry = renderedPaths.get(key);
+            if (!entry) {
+                const node = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                node.setAttribute('stroke-linecap', 'round');
+                node.setAttribute('stroke-linejoin', 'round');
+                node.setAttribute('fill', 'none');
+                node.dataset.id = path.id;
+                entry = { node };
             }
-            pathEl.setAttribute('d', d);
-            pathEl.setAttribute('stroke', path.color || '#38bdf8');
-            pathEl.setAttribute('stroke-width', path.size || 6);
-            pathEl.setAttribute('stroke-linecap', 'round');
-            pathEl.setAttribute('stroke-linejoin', 'round');
-            pathEl.setAttribute('fill', 'none');
-            pathEl.dataset.id = path.id;
-            drawingPathsGroup.appendChild(pathEl);
-        });
+            const { node } = entry;
+            if (!samePoints(entry.points, path.points)) {
+                let d = `M ${path.points[0].x} ${path.points[0].y}`;
+                for (let i = 1; i < path.points.length; i++) {
+                    d += ` L ${path.points[i].x} ${path.points[i].y}`;
+                }
+                node.setAttribute('d', d);
+            }
+            const color = path.color || '#38bdf8';
+            const size = path.size || 6;
+            if (entry.color !== color) node.setAttribute('stroke', color);
+            if (entry.size !== size) node.setAttribute('stroke-width', size);
+            entry.color = color;
+            entry.size = size;
+            entry.points = path.points;
+            next.set(key, entry);
+        }
+        // Keep stacking order when strokes are erased, restored or moved remotely.
+        for (const [key, { node }] of renderedPaths) {
+            if (!next.has(key)) node.remove();
+        }
+        let cursor = drawingPathsGroup.firstElementChild;
+        for (const { node } of next.values()) {
+            if (node !== cursor) drawingPathsGroup.insertBefore(node, cursor);
+            else cursor = cursor.nextElementSibling;
+        }
+        renderedPaths = next;
     };
+
+    const scheduleSelectionPaint = frameTask(() => updateSelectedDOM());
 
     // Pointer events on Canvas Viewport
     canvasViewport.addEventListener('pointerdown', (e) => {
@@ -2576,6 +2687,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             isMiddleMousePanning = true;
             previousToolBeforePan = activeTool;
+            stopViewportAnimation();
             isPanning = true;
             panStartX = e.clientX - viewportPanX;
             panStartY = e.clientY - viewportPanY;
@@ -2590,6 +2702,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isViewer = !activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode');
         if (isViewer) {
             // View-Only mode: every drag interaction pans the canvas (move tool)
+            stopViewportAnimation();
             isPanning = true;
             panStartX = e.clientX - viewportPanX;
             panStartY = e.clientY - viewportPanY;
@@ -2606,6 +2719,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             // Start Panning
+            stopViewportAnimation();
             isPanning = true;
             panStartX = e.clientX - viewportPanX;
             panStartY = e.clientY - viewportPanY;
@@ -2639,7 +2753,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isMarqueeSelecting = true;
             const vpRect = canvasViewport.getBoundingClientRect();
             marqueeScreenStart = { x: e.clientX - vpRect.left, y: e.clientY - vpRect.top };
-            marqueeWorldStart = screenToWorld(e.clientX, e.clientY);
+            marqueeWorldStart = worldPos;
 
             if (!e.shiftKey) {
                 deselectAll();
@@ -2674,7 +2788,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isPanning) {
             viewportPanX = e.clientX - panStartX;
             viewportPanY = e.clientY - panStartY;
-            updateViewportTransform();
+            scheduleViewportPaint();
         } else if (isMarqueeSelecting) {
             if (activeTouches.size >= 2) {
                 isMarqueeSelecting = false;
@@ -2682,7 +2796,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const vpRect = canvasViewport.getBoundingClientRect();
+            const vpRect = getInputRect();
             const currentScreenX = e.clientX - vpRect.left;
             const currentScreenY = e.clientY - vpRect.top;
 
@@ -2732,7 +2846,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 selectedElementId = selectedElementIds.size > 0 ? Array.from(selectedElementIds)[0] : null;
-                updateSelectedDOM();
+                scheduleSelectionPaint();
             }
         } else if (isDrawingStroke) {
             drawStroke(e);
@@ -2764,6 +2878,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!isSpacePressed && activeTool !== 'move') canvasViewport.classList.remove('is-panning');
         }
         if (isMarqueeSelecting) {
+            scheduleSelectionPaint.flush();
             isMarqueeSelecting = false;
             if (selectionMarquee) selectionMarquee.classList.remove('active');
             updateSelectionToolbar();
@@ -2809,14 +2924,24 @@ document.addEventListener('DOMContentLoaded', () => {
         startElementDrag({ id: 'group' }, e);
     });
 
+    // Build an index only for bulk operations. A single drag needs just one lookup.
+    function lookupItems(items, count) {
+        if (count < 4) return id => items?.find(item => item.id === id);
+        const index = new Map();
+        for (const item of items || []) index.set(item.id, item);
+        return id => index.get(id);
+    }
+
     // Helper: Compute aggregate bounding box enclosing all selected elements & drawings
     const computeSelectionBoundingBox = () => {
         if (selectedElementIds.size <= 1 || !activeBoardData) return null;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         let count = 0;
 
+        const findElement = lookupItems(activeBoardData.elements, selectedElementIds.size);
+        const findPath = lookupItems(activeBoardData.drawingPaths, selectedElementIds.size);
         selectedElementIds.forEach(id => {
-            const el = activeBoardData.elements?.find(it => it.id === id);
+            const el = findElement(id);
             if (el) {
                 const w = Number(el.width) || 100;
                 const h = Number(el.height) || 100;
@@ -2834,7 +2959,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 maxY = Math.max(maxY, cy + bh / 2);
                 count++;
             }
-            const path = activeBoardData.drawingPaths?.find(p => p.id === id);
+            const path = findPath(id);
             if (path && path.points && path.points.length > 0) {
                 const box = getPathBoundingBox(path);
                 if (box) {
@@ -2933,6 +3058,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // --- DOM Elements Rendering with In-Place Element Recycling (Eliminates Image Flickering) ---
+    const canvasNodes = new Map();
     const renderCanvasElements = (elements = []) => {
         const activeEl = document.activeElement;
         const isEditingText = activeEl && activeEl.classList.contains('editable-text');
@@ -2941,25 +3067,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const cursorSelectionStart = isEditingText ? activeEl.selectionStart : null;
         const cursorSelectionEnd = isEditingText ? activeEl.selectionEnd : null;
 
-        const isMulti = selectedElementIds.size > 1;
-        const currentIds = new Set((elements || []).map(it => String(it.id)));
-
-        // Index the existing nodes once instead of searching the canvas for every item.
-        const existing = new Map();
-        elementsContainer.querySelectorAll('.board-element:not(.board-element-drawing)').forEach(domEl => {
-            if (domEl.id === 'group-selection-box') return;
-            if (!currentIds.has(domEl.dataset.id)) {
-                domEl.remove();
-            } else {
-                existing.set(domEl.dataset.id, domEl);
+        const currentIds = new Set(elements.map(it => String(it.id)));
+        for (const [id, node] of canvasNodes) {
+            if (!currentIds.has(id)) {
+                node.remove();
+                canvasNodes.delete(id);
             }
-        });
+        }
 
-        // 2. Update existing elements or create new ones
-        (elements || []).forEach(item => {
-            let el = existing.get(String(item.id));
-            const isSelected = selectedElementIds.has(item.id) || item.id === selectedElementId;
-
+        elements.forEach(item => {
+            let el = canvasNodes.get(String(item.id));
             if (el) {
                 // Update properties in-place without unmounting or resetting <img>
                 el.style.left = `${item.x}px`;
@@ -2968,8 +3085,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.style.height = `${item.height}px`;
                 el.style.transform = `rotate(${item.rotation || 0}deg)`;
                 el.style.zIndex = item.zIndex || 10;
-                el.classList.toggle('is-selected', isSelected);
-                el.classList.toggle('is-multi-selected', isSelected && isMulti);
 
                 if (item.type === 'text') {
                     const textarea = el.querySelector('.editable-text');
@@ -2990,16 +3105,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         noteBody.style.fontWeight = item.fontBold ? '700' : '';
                         noteBody.style.fontStyle = item.fontItalic ? 'italic' : '';
                     }
-                    // Ensure edge handles exist on notes
-                    if (!el.querySelector('.handle-n')) {
-                        const handlesHtml = `
-                            <div class="transform-handle handle-n" data-handle="n"></div>
-                            <div class="transform-handle handle-s" data-handle="s"></div>
-                            <div class="transform-handle handle-e" data-handle="e"></div>
-                            <div class="transform-handle handle-w" data-handle="w"></div>
-                        `;
-                        el.insertAdjacentHTML('beforeend', handlesHtml);
-                    }
                 } else if (item.type === 'image') {
                     const img = el.querySelector('img');
                     if (img && img.getAttribute('src') !== item.content) {
@@ -3011,7 +3116,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Create new DOM element if it does not yet exist
             el = document.createElement('div');
-            el.className = `board-element ${isSelected ? 'is-selected' : ''} ${isSelected && isMulti ? 'is-multi-selected' : ''}`;
+            el.className = 'board-element';
             el.dataset.id = item.id;
             el.style.left = `${item.x}px`;
             el.style.top = `${item.y}px`;
@@ -3026,11 +3131,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="img-inner" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden;">
                         <img src="${escapeHtml(item.content)}" alt="Moodboard image" style="width:100%; height:100%; object-fit:contain; pointer-events:none; display:block;" loading="lazy" decoding="async">
                     </div>
-                    <div class="transform-handle handle-nw" data-handle="nw"></div>
-                    <div class="transform-handle handle-ne" data-handle="ne"></div>
-                    <div class="transform-handle handle-se" data-handle="se"></div>
-                    <div class="transform-handle handle-sw" data-handle="sw"></div>
-                    <div class="transform-handle handle-rotate" data-handle="rotate"></div>
                 `;
             } else if (item.type === 'text') {
                 const preset = item.stylePreset || 'note-dark';
@@ -3048,15 +3148,6 @@ document.addEventListener('DOMContentLoaded', () => {
                          style="${bodyBg ? 'background:'+bodyBg+';' : ''}${bodyColor ? 'color:'+bodyColor+';' : ''}${bodyFontSize ? 'font-size:'+bodyFontSize+';' : ''}${bodyFontWeight ? 'font-weight:'+bodyFontWeight+';' : ''}${bodyFontStyle ? 'font-style:'+bodyFontStyle+';' : ''}">
                         <textarea class="editable-text" placeholder="Type notes or labels..."></textarea>
                     </div>
-                    <div class="transform-handle handle-nw" data-handle="nw"></div>
-                    <div class="transform-handle handle-ne" data-handle="ne"></div>
-                    <div class="transform-handle handle-se" data-handle="se"></div>
-                    <div class="transform-handle handle-sw" data-handle="sw"></div>
-                    <div class="transform-handle handle-n" data-handle="n"></div>
-                    <div class="transform-handle handle-s" data-handle="s"></div>
-                    <div class="transform-handle handle-e" data-handle="e"></div>
-                    <div class="transform-handle handle-w" data-handle="w"></div>
-                    <div class="transform-handle handle-rotate" data-handle="rotate"></div>
                 `;
 
                 const textarea = el.querySelector('.editable-text');
@@ -3133,7 +3224,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             elementsContainer.appendChild(el);
-            existing.set(el.dataset.id, el);
+            canvasNodes.set(el.dataset.id, el);
         });
 
         // Also update selection visuals & bounding box
@@ -3141,7 +3232,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Exact cursor and focus restoration
         if (activeEditingId) {
-            const el = elementsContainer.querySelector(`[data-id="${activeEditingId}"] textarea`);
+            const el = canvasNodes.get(activeEditingId)?.querySelector('textarea');
             if (el) {
                 el.focus();
                 if (cursorSelectionStart !== null && cursorSelectionEnd !== null) {
@@ -3151,12 +3242,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // Handles are hidden on unselected items. Create them on first selection
+    // so viewers and large boards avoid five to nine extra nodes per item.
+    function ensureTransformHandles(el) {
+        if (el.querySelector('.transform-handle')) return;
+        const handles = ['nw', 'ne', 'se', 'sw'];
+        if (el.classList.contains('board-element-text')) handles.push('n', 's', 'e', 'w');
+        handles.push('rotate');
+        for (const name of handles) {
+            const handle = document.createElement('div');
+            handle.className = 'transform-handle handle-' + name;
+            handle.dataset.handle = name;
+            el.appendChild(handle);
+        }
+    }
+
     function updateSelectedDOM() {
         const isMulti = selectedElementIds.size > 1;
         
-        document.querySelectorAll('.board-element:not(.board-element-drawing)').forEach(el => {
-            if (el.id === 'group-selection-box') return;
-            const isSel = selectedElementIds.has(el.dataset.id) || el.dataset.id === selectedElementId;
+        canvasNodes.forEach((el, id) => {
+            const isSel = selectedElementIds.has(id) || id === selectedElementId;
+            if (isSel && !isMulti) ensureTransformHandles(el);
             el.classList.toggle('is-selected', isSel);
             el.classList.toggle('is-multi-selected', isSel && isMulti);
         });
@@ -3210,7 +3316,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let dragItemInitialPositions = new Map();
     let dragPathInitialPoints = new Map();
     let dragGroupInitialBbox = null;
-    let dragRafId = null;
 
     const startElementDrag = (item, e) => {
         if (!activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode')) return;
@@ -3253,62 +3358,53 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    const handleElementDragMove = (e) => {
-        if (activeTouches.size >= 2) {
-            isDraggingElement = false;
-            elementsContainer.classList.remove('is-dragging-active');
-            return;
-        }
+    const handleElementDragMove = frameTask((e) => {
         if (!isDraggingElement || (dragItemInitialPositions.size === 0 && dragPathInitialPoints.size === 0) || !activeBoardData) return;
         const worldPos = screenToWorld(e.clientX, e.clientY);
         const dx = Math.round(worldPos.x - dragStartX);
         const dy = Math.round(worldPos.y - dragStartY);
 
-        if (dragRafId) cancelAnimationFrame(dragRafId);
-        dragRafId = requestAnimationFrame(() => {
-            // Move DOM elements directly
-            dragItemInitialPositions.forEach((startPos, id) => {
-                const item = activeBoardData.elements.find(it => it.id === id);
-                if (item) {
-                    item.x = startPos.x + dx;
-                    item.y = startPos.y + dy;
-                    const el = elementsContainer.querySelector(`[data-id="${id}"]`);
-                    if (el) {
-                        el.style.left = `${item.x}px`;
-                        el.style.top = `${item.y}px`;
-                    }
+        const findElement = lookupItems(activeBoardData.elements, dragItemInitialPositions.size);
+        const findPath = lookupItems(activeBoardData.drawingPaths, dragPathInitialPoints.size);
+        // Move DOM elements directly
+        dragItemInitialPositions.forEach((startPos, id) => {
+            const item = findElement(id);
+            if (item) {
+                item.x = startPos.x + dx;
+                item.y = startPos.y + dy;
+                const el = canvasNodes.get(String(id));
+                if (el) {
+                    el.style.left = `${item.x}px`;
+                    el.style.top = `${item.y}px`;
                 }
-            });
-
-            // Move Drawing Strokes
-            dragPathInitialPoints.forEach((initialPts, id) => {
-                const path = activeBoardData.drawingPaths.find(p => p.id === id);
-                if (path) {
-                    path.points = initialPts.map(pt => ({
-                        x: Math.round(pt.x + dx),
-                        y: Math.round(pt.y + dy)
-                    }));
-                }
-            });
-
-            // Move Group Selection Box in sync
-            if (dragGroupInitialBbox && groupSelectionBox && selectedElementIds.size > 1) {
-                groupSelectionBox.style.left = `${dragGroupInitialBbox.x + dx}px`;
-                groupSelectionBox.style.top = `${dragGroupInitialBbox.y + dy}px`;
-            }
-
-            if (dragPathInitialPoints.size > 0) {
-                renderDrawingPaths(activeBoardData.drawingPaths);
-                updateDrawingSelectionBoxes();
             }
         });
-    };
+
+        // Move Drawing Strokes
+        dragPathInitialPoints.forEach((initialPts, id) => {
+            const path = findPath(id);
+            if (path) {
+                path.points = initialPts.map(pt => ({
+                    x: Math.round(pt.x + dx),
+                    y: Math.round(pt.y + dy)
+                }));
+            }
+        });
+
+        // Move Group Selection Box in sync
+        if (dragGroupInitialBbox && groupSelectionBox && selectedElementIds.size > 1) {
+            groupSelectionBox.style.left = `${dragGroupInitialBbox.x + dx}px`;
+            groupSelectionBox.style.top = `${dragGroupInitialBbox.y + dy}px`;
+        }
+
+        if (dragPathInitialPoints.size > 0) {
+            renderDrawingPaths(activeBoardData.drawingPaths);
+            updateDrawingSelectionBoxes();
+        }
+    });
 
     const endElementDrag = () => {
-        if (dragRafId) {
-            cancelAnimationFrame(dragRafId);
-            dragRafId = null;
-        }
+        handleElementDragMove.flush();
         elementsContainer.classList.remove('is-dragging-active');
         if (!isDraggingElement) return;
         isDraggingElement = false;
@@ -3359,7 +3455,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let transformGroupDrawings = new Map(); // id -> { id, points: [{x,y}], size, box }
     let transformInitialAngle = 0;
     let transformGroupCenter = { x: 0, y: 0 };
-    let transformRafId = null;
 
     const startElementTransform = (item, handleType, e) => {
         if (!activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode')) return;
@@ -3478,57 +3573,220 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const handleElementTransformMove = (e) => {
+    const handleElementTransformMove = frameTask((e) => {
         if (!isTransformingElement || !activeBoardData) return;
         const worldPos = screenToWorld(e.clientX, e.clientY);
 
-        if (transformRafId) cancelAnimationFrame(transformRafId);
-        transformRafId = requestAnimationFrame(() => {
-            if (transformAction === 'rotate') {
-                const currentAngle = Math.atan2(worldPos.y - transformGroupCenter.y, worldPos.x - transformGroupCenter.x);
-                const dTheta = currentAngle - transformInitialAngle;
-                const cos = Math.cos(dTheta);
-                const sin = Math.sin(dTheta);
-                const dDeg = Math.round(dTheta * (180 / Math.PI));
+        const findElement = lookupItems(activeBoardData.elements, transformGroupElements.size);
+        const findPath = lookupItems(activeBoardData.drawingPaths, transformGroupDrawings.size);
+        if (transformAction === 'rotate') {
+            const currentAngle = Math.atan2(worldPos.y - transformGroupCenter.y, worldPos.x - transformGroupCenter.x);
+            const dTheta = currentAngle - transformInitialAngle;
+            const cos = Math.cos(dTheta);
+            const sin = Math.sin(dTheta);
+            const dDeg = Math.round(dTheta * (180 / Math.PI));
 
-                const isSingleItem = (transformGroupElements.size === 1 && transformGroupDrawings.size === 0);
-                const isSingleDrawing = (transformGroupElements.size === 0 && transformGroupDrawings.size === 1);
+            const isSingleItem = (transformGroupElements.size === 1 && transformGroupDrawings.size === 0);
+            const isSingleDrawing = (transformGroupElements.size === 0 && transformGroupDrawings.size === 1);
 
-                // Rotate DOM elements
-                transformGroupElements.forEach((init, id) => {
-                    const el = activeBoardData.elements.find(it => it.id === id);
-                    if (!el) return;
+            // Rotate DOM elements
+            transformGroupElements.forEach((init, id) => {
+                const el = findElement(id);
+                if (!el) return;
 
-                    if (isSingleItem) {
-                        el.rotation = (init.rotation + dDeg) % 360;
-                    } else {
-                        const elCenterX = init.x + init.width / 2;
-                        const elCenterY = init.y + init.height / 2;
-                        const rx = transformGroupCenter.x + (elCenterX - transformGroupCenter.x) * cos - (elCenterY - transformGroupCenter.y) * sin;
-                        const ry = transformGroupCenter.y + (elCenterX - transformGroupCenter.x) * sin + (elCenterY - transformGroupCenter.y) * cos;
-                        el.x = Math.round(rx - el.width / 2);
-                        el.y = Math.round(ry - el.height / 2);
-                        el.rotation = (init.rotation + dDeg) % 360;
+                if (isSingleItem) {
+                    el.rotation = (init.rotation + dDeg) % 360;
+                } else {
+                    const elCenterX = init.x + init.width / 2;
+                    const elCenterY = init.y + init.height / 2;
+                    const rx = transformGroupCenter.x + (elCenterX - transformGroupCenter.x) * cos - (elCenterY - transformGroupCenter.y) * sin;
+                    const ry = transformGroupCenter.y + (elCenterX - transformGroupCenter.x) * sin + (elCenterY - transformGroupCenter.y) * cos;
+                    el.x = Math.round(rx - el.width / 2);
+                    el.y = Math.round(ry - el.height / 2);
+                    el.rotation = (init.rotation + dDeg) % 360;
+                }
+
+                const domEl = canvasNodes.get(String(id));
+                if (domEl) {
+                    domEl.style.left = `${el.x}px`;
+                    domEl.style.top = `${el.y}px`;
+                    domEl.style.transform = `rotate(${el.rotation}deg)`;
+                }
+            });
+
+            // Rotate Drawing paths
+            transformGroupDrawings.forEach((init, id) => {
+                const path = findPath(id);
+                if (!path || !init.points) return;
+                const center = (isSingleDrawing && init.box) ? { x: init.box.cx, y: init.box.cy } : transformGroupCenter;
+
+                path.points = init.points.map(pt => ({
+                    x: Math.round(center.x + (pt.x - center.x) * cos - (pt.y - center.y) * sin),
+                    y: Math.round(center.y + (pt.x - center.x) * sin + (pt.y - center.y) * cos)
+                }));
+            });
+
+            if (transformGroupDrawings.size > 0) {
+                renderDrawingPaths(activeBoardData.drawingPaths);
+                updateDrawingSelectionBoxes();
+            }
+
+            // Rotate the Group Selection Box with the rotation transform
+            if (selectedElementIds.size > 1 && groupSelectionBox) {
+                groupSelectionBox.style.transform = `rotate(${dDeg}deg)`;
+            }
+        } else {
+            // Check if this is a single text note being resized
+            const isSingleNote = transformGroupElements.size === 1 &&
+                                 transformGroupDrawings.size === 0 &&
+                                 Array.from(transformGroupElements.values())[0].type === 'text';
+
+            if (isSingleNote) {
+                // Non-proportional 2D free-form resizing for text notes
+                const singleNoteInit = Array.from(transformGroupElements.values())[0];
+                const el = activeBoardData.elements.find(it => it.id === singleNoteInit.id);
+                if (el) {
+                    const rot = Number(singleNoteInit.rotation) || 0;
+                    const rad = rot * (Math.PI / 180);
+                    const cos = Math.cos(rad);
+                    const sin = Math.sin(rad);
+
+                    const dx = worldPos.x - dragStartX;
+                    const dy = worldPos.y - dragStartY;
+
+                    // Project dx, dy onto note's local coordinate axes
+                    const localDx = dx * cos + dy * sin;
+                    const localDy = -dx * sin + dy * cos;
+
+                    const w0 = singleNoteInit.width;
+                    const h0 = singleNoteInit.height;
+                    const x0 = singleNoteInit.x;
+                    const y0 = singleNoteInit.y;
+
+                    const MIN_W = 100;
+                    const MIN_H = 50;
+
+                    let newW = w0;
+                    let newH = h0;
+                    let newX = x0;
+                    let newY = y0;
+
+                    switch (transformAction) {
+                        case 'se':
+                            newW = Math.max(MIN_W, Math.round(w0 + localDx));
+                            newH = Math.max(MIN_H, Math.round(h0 + localDy));
+                            break;
+                        case 'e':
+                            newW = Math.max(MIN_W, Math.round(w0 + localDx));
+                            break;
+                        case 's':
+                            newH = Math.max(MIN_H, Math.round(h0 + localDy));
+                            break;
+                        case 'sw': {
+                            newW = Math.max(MIN_W, Math.round(w0 - localDx));
+                            newH = Math.max(MIN_H, Math.round(h0 + localDy));
+                            const Ax = x0 + w0 * cos;
+                            const Ay = y0 + w0 * sin;
+                            newX = Math.round(Ax - newW * cos);
+                            newY = Math.round(Ay - newW * sin);
+                            break;
+                        }
+                        case 'w': {
+                            newW = Math.max(MIN_W, Math.round(w0 - localDx));
+                            const Ax = x0 + w0 * cos;
+                            const Ay = y0 + w0 * sin;
+                            newX = Math.round(Ax - newW * cos);
+                            newY = Math.round(Ay - newW * sin);
+                            break;
+                        }
+                        case 'ne': {
+                            newW = Math.max(MIN_W, Math.round(w0 + localDx));
+                            newH = Math.max(MIN_H, Math.round(h0 - localDy));
+                            const Bx = x0 - h0 * sin;
+                            const By = y0 + h0 * cos;
+                            newX = Math.round(Bx + newH * sin);
+                            newY = Math.round(By - newH * cos);
+                            break;
+                        }
+                        case 'n': {
+                            newH = Math.max(MIN_H, Math.round(h0 - localDy));
+                            const Bx = x0 - h0 * sin;
+                            const By = y0 + h0 * cos;
+                            newX = Math.round(Bx + newH * sin);
+                            newY = Math.round(By - newH * cos);
+                            break;
+                        }
+                        case 'nw': {
+                            newW = Math.max(MIN_W, Math.round(w0 - localDx));
+                            newH = Math.max(MIN_H, Math.round(h0 - localDy));
+                            const Cx = x0 + w0 * cos - h0 * sin;
+                            const Cy = y0 + w0 * sin + h0 * cos;
+                            newX = Math.round(Cx - newW * cos + newH * sin);
+                            newY = Math.round(Cy - newW * sin - newH * cos);
+                            break;
+                        }
                     }
 
-                    const domEl = elementsContainer.querySelector(`[data-id="${id}"]`);
+                    el.width = newW;
+                    el.height = newH;
+                    el.x = newX;
+                    el.y = newY;
+
+                    const domEl = canvasNodes.get(String(el.id));
                     if (domEl) {
                         domEl.style.left = `${el.x}px`;
                         domEl.style.top = `${el.y}px`;
-                        domEl.style.transform = `rotate(${el.rotation}deg)`;
+                        domEl.style.width = `${el.width}px`;
+                        domEl.style.height = `${el.height}px`;
+                    }
+                }
+            } else {
+                // Proportional Multi-Item / Element Scaling
+                const anchor = transformAnchorPoint || { x: transformInitialGroupRect.minX, y: transformInitialGroupRect.minY };
+
+                let diagX = 1, diagY = 1;
+                if (transformAction === 'nw') { diagX = -1; diagY = -1; }
+                else if (transformAction === 'ne') { diagX = 1; diagY = -1; }
+                else if (transformAction === 'sw') { diagX = -1; diagY = 1; }
+                else if (transformAction === 'se') { diagX = 1; diagY = 1; }
+                else if (transformAction === 'w') { diagX = -1; diagY = 0; }
+                else if (transformAction === 'e') { diagX = 1; diagY = 0; }
+                else if (transformAction === 'n') { diagX = 0; diagY = -1; }
+                else if (transformAction === 's') { diagX = 0; diagY = 1; }
+
+                const dx = (worldPos.x - dragStartX) * diagX;
+                const dy = (worldPos.y - dragStartY) * diagY;
+                const avgDelta = (diagX !== 0 && diagY !== 0) ? (dx + dy) / 2 : (dx || dy);
+                const baseDimension = Math.max(50, (transformInitialGroupRect.width + transformInitialGroupRect.height) / 2);
+                const scale = Math.max(0.08, Math.min(12, 1 + avgDelta / baseDimension));
+
+                // Scale DOM elements proportionally relative to group anchor
+                transformGroupElements.forEach((init, id) => {
+                    const el = findElement(id);
+                    if (!el) return;
+                    el.width = Math.max(40, Math.round(init.width * scale));
+                    el.height = Math.max(30, Math.round(init.height * scale));
+                    el.x = Math.round(anchor.x + (init.x - anchor.x) * scale);
+                    el.y = Math.round(anchor.y + (init.y - anchor.y) * scale);
+
+                    const domEl = canvasNodes.get(String(id));
+                    if (domEl) {
+                        domEl.style.left = `${el.x}px`;
+                        domEl.style.top = `${el.y}px`;
+                        domEl.style.width = `${el.width}px`;
+                        domEl.style.height = `${el.height}px`;
                     }
                 });
 
-                // Rotate Drawing paths
+                // Scale Vector Drawing strokes proportionally relative to group anchor
                 transformGroupDrawings.forEach((init, id) => {
-                    const path = activeBoardData.drawingPaths.find(p => p.id === id);
+                    const path = findPath(id);
                     if (!path || !init.points) return;
-                    const center = (isSingleDrawing && init.box) ? { x: init.box.cx, y: init.box.cy } : transformGroupCenter;
-
                     path.points = init.points.map(pt => ({
-                        x: Math.round(center.x + (pt.x - center.x) * cos - (pt.y - center.y) * sin),
-                        y: Math.round(center.y + (pt.x - center.x) * sin + (pt.y - center.y) * cos)
+                        x: Math.round(anchor.x + (pt.x - anchor.x) * scale),
+                        y: Math.round(anchor.y + (pt.y - anchor.y) * scale)
                     }));
+                    path.size = Math.max(1, Math.round((init.size || 6) * scale));
                 });
 
                 if (transformGroupDrawings.size > 0) {
@@ -3536,188 +3794,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateDrawingSelectionBoxes();
                 }
 
-                // Rotate the Group Selection Box with the rotation transform
                 if (selectedElementIds.size > 1 && groupSelectionBox) {
-                    groupSelectionBox.style.transform = `rotate(${dDeg}deg)`;
-                }
-            } else {
-                // Check if this is a single text note being resized
-                const isSingleNote = transformGroupElements.size === 1 && 
-                                     transformGroupDrawings.size === 0 && 
-                                     Array.from(transformGroupElements.values())[0].type === 'text';
-
-                if (isSingleNote) {
-                    // Non-proportional 2D free-form resizing for text notes
-                    const singleNoteInit = Array.from(transformGroupElements.values())[0];
-                    const el = activeBoardData.elements.find(it => it.id === singleNoteInit.id);
-                    if (el) {
-                        const rot = Number(singleNoteInit.rotation) || 0;
-                        const rad = rot * (Math.PI / 180);
-                        const cos = Math.cos(rad);
-                        const sin = Math.sin(rad);
-
-                        const dx = worldPos.x - dragStartX;
-                        const dy = worldPos.y - dragStartY;
-
-                        // Project dx, dy onto note's local coordinate axes
-                        const localDx = dx * cos + dy * sin;
-                        const localDy = -dx * sin + dy * cos;
-
-                        const w0 = singleNoteInit.width;
-                        const h0 = singleNoteInit.height;
-                        const x0 = singleNoteInit.x;
-                        const y0 = singleNoteInit.y;
-
-                        const MIN_W = 100;
-                        const MIN_H = 50;
-
-                        let newW = w0;
-                        let newH = h0;
-                        let newX = x0;
-                        let newY = y0;
-
-                        switch (transformAction) {
-                            case 'se':
-                                newW = Math.max(MIN_W, Math.round(w0 + localDx));
-                                newH = Math.max(MIN_H, Math.round(h0 + localDy));
-                                break;
-                            case 'e':
-                                newW = Math.max(MIN_W, Math.round(w0 + localDx));
-                                break;
-                            case 's':
-                                newH = Math.max(MIN_H, Math.round(h0 + localDy));
-                                break;
-                            case 'sw': {
-                                newW = Math.max(MIN_W, Math.round(w0 - localDx));
-                                newH = Math.max(MIN_H, Math.round(h0 + localDy));
-                                const Ax = x0 + w0 * cos;
-                                const Ay = y0 + w0 * sin;
-                                newX = Math.round(Ax - newW * cos);
-                                newY = Math.round(Ay - newW * sin);
-                                break;
-                            }
-                            case 'w': {
-                                newW = Math.max(MIN_W, Math.round(w0 - localDx));
-                                const Ax = x0 + w0 * cos;
-                                const Ay = y0 + w0 * sin;
-                                newX = Math.round(Ax - newW * cos);
-                                newY = Math.round(Ay - newW * sin);
-                                break;
-                            }
-                            case 'ne': {
-                                newW = Math.max(MIN_W, Math.round(w0 + localDx));
-                                newH = Math.max(MIN_H, Math.round(h0 - localDy));
-                                const Bx = x0 - h0 * sin;
-                                const By = y0 + h0 * cos;
-                                newX = Math.round(Bx + newH * sin);
-                                newY = Math.round(By - newH * cos);
-                                break;
-                            }
-                            case 'n': {
-                                newH = Math.max(MIN_H, Math.round(h0 - localDy));
-                                const Bx = x0 - h0 * sin;
-                                const By = y0 + h0 * cos;
-                                newX = Math.round(Bx + newH * sin);
-                                newY = Math.round(By - newH * cos);
-                                break;
-                            }
-                            case 'nw': {
-                                newW = Math.max(MIN_W, Math.round(w0 - localDx));
-                                newH = Math.max(MIN_H, Math.round(h0 - localDy));
-                                const Cx = x0 + w0 * cos - h0 * sin;
-                                const Cy = y0 + w0 * sin + h0 * cos;
-                                newX = Math.round(Cx - newW * cos + newH * sin);
-                                newY = Math.round(Cy - newW * sin - newH * cos);
-                                break;
-                            }
-                        }
-
-                        el.width = newW;
-                        el.height = newH;
-                        el.x = newX;
-                        el.y = newY;
-
-                        const domEl = elementsContainer.querySelector(`[data-id="${el.id}"]`);
-                        if (domEl) {
-                            domEl.style.left = `${el.x}px`;
-                            domEl.style.top = `${el.y}px`;
-                            domEl.style.width = `${el.width}px`;
-                            domEl.style.height = `${el.height}px`;
-                        }
-                    }
-                } else {
-                    // Proportional Multi-Item / Element Scaling
-                    const anchor = transformAnchorPoint || { x: transformInitialGroupRect.minX, y: transformInitialGroupRect.minY };
-
-                    let diagX = 1, diagY = 1;
-                    if (transformAction === 'nw') { diagX = -1; diagY = -1; }
-                    else if (transformAction === 'ne') { diagX = 1; diagY = -1; }
-                    else if (transformAction === 'sw') { diagX = -1; diagY = 1; }
-                    else if (transformAction === 'se') { diagX = 1; diagY = 1; }
-                    else if (transformAction === 'w') { diagX = -1; diagY = 0; }
-                    else if (transformAction === 'e') { diagX = 1; diagY = 0; }
-                    else if (transformAction === 'n') { diagX = 0; diagY = -1; }
-                    else if (transformAction === 's') { diagX = 0; diagY = 1; }
-
-                    const dx = (worldPos.x - dragStartX) * diagX;
-                    const dy = (worldPos.y - dragStartY) * diagY;
-                    const avgDelta = (diagX !== 0 && diagY !== 0) ? (dx + dy) / 2 : (dx || dy);
-                    const baseDimension = Math.max(50, (transformInitialGroupRect.width + transformInitialGroupRect.height) / 2);
-                    const scale = Math.max(0.08, Math.min(12, 1 + avgDelta / baseDimension));
-
-                    // Scale DOM elements proportionally relative to group anchor
-                    transformGroupElements.forEach((init, id) => {
-                        const el = activeBoardData.elements.find(it => it.id === id);
-                        if (!el) return;
-                        el.width = Math.max(40, Math.round(init.width * scale));
-                        el.height = Math.max(30, Math.round(init.height * scale));
-                        el.x = Math.round(anchor.x + (init.x - anchor.x) * scale);
-                        el.y = Math.round(anchor.y + (init.y - anchor.y) * scale);
-
-                        const domEl = elementsContainer.querySelector(`[data-id="${id}"]`);
-                        if (domEl) {
-                            domEl.style.left = `${el.x}px`;
-                            domEl.style.top = `${el.y}px`;
-                            domEl.style.width = `${el.width}px`;
-                            domEl.style.height = `${el.height}px`;
-                        }
-                    });
-
-                    // Scale Vector Drawing strokes proportionally relative to group anchor
-                    transformGroupDrawings.forEach((init, id) => {
-                        const path = activeBoardData.drawingPaths.find(p => p.id === id);
-                        if (!path || !init.points) return;
-                        path.points = init.points.map(pt => ({
-                            x: Math.round(anchor.x + (pt.x - anchor.x) * scale),
-                            y: Math.round(anchor.y + (pt.y - anchor.y) * scale)
-                        }));
-                        path.size = Math.max(1, Math.round((init.size || 6) * scale));
-                    });
-
-                    if (transformGroupDrawings.size > 0) {
-                        renderDrawingPaths(activeBoardData.drawingPaths);
-                        updateDrawingSelectionBoxes();
-                    }
-
-                    if (selectedElementIds.size > 1 && groupSelectionBox) {
-                        const bbox = computeSelectionBoundingBox();
-                        if (bbox) {
-                            groupSelectionBox.style.left = `${bbox.x}px`;
-                            groupSelectionBox.style.top = `${bbox.y}px`;
-                            groupSelectionBox.style.width = `${bbox.width}px`;
-                            groupSelectionBox.style.height = `${bbox.height}px`;
-                        }
+                    const bbox = computeSelectionBoundingBox();
+                    if (bbox) {
+                        groupSelectionBox.style.left = `${bbox.x}px`;
+                        groupSelectionBox.style.top = `${bbox.y}px`;
+                        groupSelectionBox.style.width = `${bbox.width}px`;
+                        groupSelectionBox.style.height = `${bbox.height}px`;
                     }
                 }
             }
-        });
-    };
+        }
+    });
 
     const endElementTransform = () => {
-        if (transformRafId) {
-            cancelAnimationFrame(transformRafId);
-            transformRafId = null;
-        }
+        handleElementTransformMove.flush();
         elementsContainer.classList.remove('is-dragging-active');
         if (!isTransformingElement) return;
         isTransformingElement = false;
@@ -3943,6 +4034,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    pickerPhotosGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('.picker-photo-card');
+        if (!card) return;
+        e.stopPropagation();
+        insertImageElement(card.dataset.url);
+    });
+
     // Load Photoshoots with Role Permissions
     const loadPhotoshootPicker = async () => {
         pickerPhotosGrid.innerHTML = '<div style="color: var(--mb-text-muted); grid-column: 1/-1; text-align: center; padding: 2rem;">Loading photoshoot library...</div>';
@@ -4010,29 +4108,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Render Photos
             const renderPickerGrid = (filtered) => {
-                pickerPhotosGrid.innerHTML = '';
                 if (filtered.length === 0) {
                     pickerPhotosGrid.innerHTML = '<div style="color: var(--mb-text-muted); grid-column: 1/-1; text-align: center; padding: 2rem;">No photos match the filter.</div>';
                     return;
                 }
 
-                filtered.forEach(photo => {
+                const cards = document.createDocumentFragment();
+                for (const photo of filtered) {
                     const card = document.createElement('div');
                     card.className = 'picker-photo-card';
-                    const displaySrc = photo.thumbUrl || photo.url;
-                    const fallbackAttr = (displaySrc !== photo.url)
-                        ? ` data-full-url="${escapeHtml(photo.url)}" onerror="this.onerror=null;if(this.dataset.fullUrl)this.src=this.dataset.fullUrl;"`
-                        : '';
-                    card.innerHTML = `
-                        <img src="${escapeHtml(displaySrc)}" alt="${escapeHtml(photo.title)}" loading="lazy"${fallbackAttr}>
-                        ${photo.isArchived ? '<span class="picker-badge-archived">Archived</span>' : ''}
-                    `;
-                    card.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        insertImageElement(photo.url);
-                    });
-                    pickerPhotosGrid.appendChild(card);
-                });
+                    card.dataset.url = photo.url;
+                    const img = document.createElement('img');
+                    img.alt = photo.title;
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    if (photo.thumbUrl && photo.thumbUrl !== photo.url) {
+                        img.addEventListener('error', () => { img.src = photo.url; }, { once: true });
+                    }
+                    img.src = photo.thumbUrl || photo.url;
+                    card.appendChild(img);
+                    if (photo.isArchived) {
+                        const badge = document.createElement('span');
+                        badge.className = 'picker-badge-archived';
+                        badge.textContent = 'Archived';
+                        card.appendChild(badge);
+                    }
+                    cards.appendChild(card);
+                }
+                pickerPhotosGrid.replaceChildren(cards);
             };
 
             renderPickerGrid(allPhotos);

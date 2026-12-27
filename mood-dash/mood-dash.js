@@ -90,8 +90,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const card = document.createElement('div');
             card.className = 'board-card';
 
-            const elemCount = (board.elements || []).length;
-            const collabsCount = (board.trustedEmails || []).length;
+            const elemCount = board.elementCount ?? (board.elements || []).length;
+            const collabsCount = board.collaboratorCount ?? (board.trustedEmails || []).length;
 
             card.innerHTML = `
                 <div>
@@ -178,7 +178,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Admin sees all. Regular user sees if in trustedUsers, trustedEmails, or creator
                 if (currentIsAdmin || trustedUsers.includes(currentUser.uid) || trustedEmails.includes(userEmail) || data.creatorUid === currentUser.uid || (data.creatorEmail && data.creatorEmail.toLowerCase() === userEmail)) {
-                    userBoards.push({ id: docSnap.id, ...data });
+                    userBoards.push({
+                        id: docSnap.id,
+                        title: data.title,
+                        description: data.description,
+                        elementCount: (data.elements || []).length,
+                        collaboratorCount: (data.trustedEmails || []).length
+                    });
                 }
             });
 
