@@ -40,9 +40,14 @@ class BuildTests(unittest.TestCase):
                 self.assertLess(page.index('hero-preload-link'), page.index('/styles.'))
 
     def test_loading_layout(self):
+        previews = re.compile(r'<img\b[^>]*\bsrc="([^"]+)"[^>]*class="discipline-overlay-img"')
+        directions = previews.findall(read('index.html'))
+        self.assertEqual(len(directions), 4)
+        self.assertEqual(len(set(directions)), 4)
         for code in LOCALES:
             root = OUT / code
             home = (root / 'index.html').read_text('utf8')
+            self.assertEqual(previews.findall(home), directions)
             layout = re.findall(r'class="gallery-item is-(\w+)" aria-hidden="true"', home)
             self.assertEqual(layout, ['horizontal', 'vertical', 'horizontal', 'vertical',
                                       'vertical', 'horizontal', 'vertical', 'horizontal'])
