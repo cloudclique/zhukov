@@ -36,10 +36,21 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
     preview.className = 'print-preview';
     preview.id = 'print-preview';
     const tiles = [];
-    const fold = element('span', 'print-fold');
+    const foldTemplate = element('span', 'print-fold');
     const foldArrow = element('span', 'print-arrow', '\u2190');
     foldArrow.setAttribute('aria-hidden', 'true');
-    fold.append(foldArrow, element('span', '', text('Fold')));
+    foldTemplate.append(foldArrow, element('span', '', text('Fold')));
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const timing = { duration: 150, easing: 'cubic-bezier(.22,.12,.25,1)' };
+    const slides = new WeakMap();
+    const nearby = new Set();
+    const observer = window.IntersectionObserver && new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (entry.isIntersecting) nearby.add(entry.target);
+            else nearby.delete(entry.target);
+        }
+    }, { rootMargin: '350px 0px' });
+    let finishReturn;
 
     // Keep the cover at its normal grid position. Three overlapping prints
     // fit in two Polaroid spaces. Only use the free slots after the cover.
@@ -54,7 +65,9 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         let used = 0;
         for (let i = 0; i < tiles.length;) {
             const row = rows[used++] || element('div', 'print-strip');
-            const count = Math.min(tiles.length - i, Math.floor(free * 1.5));
+            let count = Math.min(tiles.length - i, Math.floor(free * 1.5));
+            // Keep View all with the last print when two pairs fit.
+            if (count === 3 && tiles.length - i === 4) count = 2;
             row.style.gridColumn = 'span ' + Math.ceil(count * 2 / 3);
             row.classList.toggle('starts-row', free === columns);
             if (row.firstElementChild !== tiles[i] || row.childElementCount !== count) {
@@ -67,22 +80,87 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         for (const row of rows.slice(used)) row.remove();
     }
 
-    // Every print starts in the same pile, even when it ends up on another row.
-    function slideFromCover() {
-        if (!fold.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Measure only stacks around the viewport. Interrupt an earlier move at its
+    // displayed position so a second tap never has to wait for the first one.
+    function captureStacks() {
+        if (reducedMotion.matches || !grid.animate) return null;
+        const before = new Map();
+        for (const card of nearby) before.set(card, card.getBoundingClientRect());
+        for (const card of nearby) slides.get(card)?.cancel();
+        return before;
+    }
+
+    function settleStacks(before) {
+        if (!before) return;
+        const moves = [];
+        for (const [card, old] of before) {
+            const box = card.getBoundingClientRect();
+            const x = old.left - box.left;
+            const y = old.top - box.top;
+            if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+            // Do not fly cards across intervening rows at the end of a line.
+            const far = Math.abs(x) > box.width * 1.5 || Math.abs(y) > box.height * 1.5;
+            const start = far
+                ? { opacity: .25, transform: `translate(${Math.sign(x) * 24}px, ${Math.sign(y) * 24}px)` }
+                : { transform: `translate(${x}px, ${y}px)` };
+            moves.push([card, start]);
+        }
+        for (const [card, start] of moves) {
+            slides.set(card, card.animate([{ offset: 0, ...start }], timing));
+        }
+    }
+
+    function pileTransforms(fold) {
         const cover = fold.getBoundingClientRect();
-        const bounds = tiles.map(tile => tile.getBoundingClientRect());
-        tiles.forEach((tile, i) => {
-            const box = bounds[i];
+        return tiles.map((tile, i) => {
+            const box = tile.getBoundingClientRect();
             const x = cover.left - box.left + (cover.width - box.width) / 2;
             const y = cover.top - box.top + (cover.height - box.height) / 2;
             const scale = cover.height / box.height;
-            const transform = `translate(${x}px, ${y}px) rotate(${i % 2 ? 3 : -2}deg) scale(${scale})`;
-            tile.animate([{ offset: 0, transform }], { duration: 150, easing: 'ease-out' });
+            return `translate(${x}px, ${y}px) rotate(${i % 2 ? 3 : -2}deg) scale(${scale})`;
         });
     }
 
-    window.addEventListener('resize', positionPreview);
+    // Lift the rows out of the grid while they return. The following stacks
+    // reclaim their spaces immediately, and no thumbnails need to be copied.
+    function returnPrints(fold, restore) {
+        const rows = Array.from(preview.children, row => ({
+            row, x: row.offsetLeft, y: row.offsetTop, width: row.offsetWidth
+        }));
+        const transforms = pileTransforms(fold);
+        const layer = element('div', 'print-return');
+        layer.inert = true;
+        layer.classList.toggle('single-print', tiles.length === 2);
+        for (const { row, x, y, width } of rows) {
+            row.style.cssText = `left:${x}px;top:${y}px;width:${width}px`;
+            layer.appendChild(row);
+        }
+        grid.appendChild(layer);
+        const animations = tiles.map((tile, i) => {
+            const opening = slides.get(tile);
+            if (opening?.playState === 'running') {
+                opening.reverse();
+                return opening;
+            }
+            return tile.animate([{ offset: 1, transform: transforms[i], opacity: i ? 0 : 1 }],
+                { ...timing, fill: 'forwards' });
+        });
+        finishReturn = () => {
+            animations[0].onfinish = animations[0].oncancel = null;
+            restore();
+            layer.remove();
+            finishReturn = null;
+        };
+        animations[0].onfinish = animations[0].oncancel = finishReturn;
+    }
+
+    let viewportWidth = innerWidth;
+    window.addEventListener('resize', () => {
+        if (viewportWidth === innerWidth) return;
+        viewportWidth = innerWidth;
+        finishReturn?.();
+        positionPreview();
+    });
 
     function choose(next) {
         mode = next;
@@ -161,39 +239,58 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         return img;
     }
 
-    function close(focus = false) {
+    function close(focus = false, animate = false) {
+        finishReturn?.();
         if (!active) return;
-        active.setAttribute('aria-expanded', 'false');
-        active.removeAttribute('aria-controls');
-        active.removeAttribute('title');
+        const button = active;
+        const fold = button.querySelector('.print-fold');
         const cover = tiles[0].querySelector('img');
-        cover.alt = '';
-        fold.replaceWith(cover);
+        const second = tiles[1].querySelector('img');
+        fold.setAttribute('aria-hidden', 'true');
+        const restore = () => {
+            cover.alt = '';
+            fold.replaceWith(cover);
+            if (second) {
+                second.alt = '';
+                button.querySelector('.print-back').appendChild(second);
+            }
+        };
+        if (animate) returnPrints(fold, restore);
+        else restore();
+        button.setAttribute('aria-expanded', 'false');
+        button.removeAttribute('aria-controls');
+        button.removeAttribute('title');
         preview.remove();
         preview.replaceChildren();
         tiles.length = 0;
-        if (focus) active.focus();
+        if (focus) button.focus({ preventScroll: true });
         active = null;
     }
 
     function unfold(button, set) {
+        const before = captureStacks();
         const wasOpen = active === button;
-        close();
-        if (wasOpen) return;
+        close(false, !!before);
+        if (wasOpen) {
+            settleStacks(before);
+            return;
+        }
         active = button;
         button.setAttribute('aria-expanded', 'true');
         button.setAttribute('aria-controls', preview.id);
         button.title = text('Close preview');
         preview.setAttribute('aria-label', set.categoryName);
-        // Reuse the loaded cover as photo 01 so it opens immediately.
+        // Keep both already decoded photos when spreading out the stack.
+        const fold = foldTemplate.cloneNode(true);
         const cover = button.querySelector('.print-front img');
+        const second = button.querySelector('.print-back img');
         cover.replaceWith(fold);
-        cover.alt = set.categoryName;
         set.urls.slice(0, 5).forEach((url, i) => {
             const tile = element('button', 'print-tile');
             tile.type = 'button';
             tile.style.setProperty('--order', i);
-            const img = i === 0 ? cover : photo(set, url);
+            const img = i === 0 ? cover : i === 1 ? second : photo(set, url);
+            img.alt = set.categoryName;
             const number = String(i + 1).padStart(2, '0');
             tile.append(img, element('span', 'print-number', number + ' / ' + String(set.urls.length).padStart(2, '0')));
             tile.addEventListener('click', () => {
@@ -210,15 +307,27 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         preview.classList.toggle('single-print', tiles.length === 2);
         positionPreview();
         button.after(preview);
-        slideFromCover();
+        if (before) {
+            const transforms = pileTransforms(fold);
+            tiles.forEach((tile, i) => {
+                slides.set(tile, tile.animate([{ offset: 0, transform: transforms[i] }], timing));
+            });
+            settleStacks(before);
+        }
     }
 
     grid.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !document.body.classList.contains('lightbox-open')) close(true);
+        if (event.key === 'Escape' && active && !document.body.classList.contains('lightbox-open')) {
+            const before = captureStacks();
+            close(true, !!before);
+            settleStacks(before);
+        }
     });
 
     function render(sets) {
         close();
+        observer?.disconnect();
+        nearby.clear();
         grid.hidden = mode !== 'polaroids';
         grid.replaceChildren();
         if (grid.hidden) return;
@@ -243,6 +352,7 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
             button.append(pile);
             button.addEventListener('click', () => unfold(button, set));
             cards.append(button);
+            observer?.observe(button);
         }
         grid.append(cards);
     }
