@@ -55,7 +55,7 @@
             <div class="profile-spread-container">
                 <div class="profile-image-column">
                     <div class="profile-image-frame" id="profile-img-container">
-                        <img src="" alt="Stanislav Zhukov Studio" loading="lazy" decoding="async" id="profile-img">
+                        <img alt="Stanislav Zhukov Studio" loading="lazy" decoding="async" id="profile-img">
                         <button class="slot-edit-btn profile-edit-btn" id="profile-edit-btn" style="display: none;"
                             title="Change profile photo" aria-label="Change profile photo">✏️</button>
                     </div>
@@ -176,7 +176,14 @@
 
             <!-- Dynamic 8-slot gallery managed by script.js -->
             <div class="gallery" id="gallery">
-                <!-- Injected dynamically by script.js -->
+                <div class="gallery-item is-horizontal" aria-hidden="true"></div>
+                <div class="gallery-item is-vertical" aria-hidden="true"></div>
+                <div class="gallery-item is-horizontal" aria-hidden="true"></div>
+                <div class="gallery-item is-vertical" aria-hidden="true"></div>
+                <div class="gallery-item is-vertical" aria-hidden="true"></div>
+                <div class="gallery-item is-horizontal" aria-hidden="true"></div>
+                <div class="gallery-item is-vertical" aria-hidden="true"></div>
+                <div class="gallery-item is-horizontal" aria-hidden="true"></div>
             </div>
 
             <div class="vogue-archive-action">

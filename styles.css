@@ -90,7 +90,6 @@ main {
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
     background: var(--card-bg);
-    animation: fadeIn 0.8s ease-out backwards;
     width: 100%;
     min-height: 0;
     min-width: 0;
@@ -1864,61 +1863,16 @@ body:has(.lightbox.show) header {
     }
 }
 
-/* Skeleton Loading Animation */
-@keyframes shimmer {
-    0% {
-        background-position: -1000px 0;
-    }
-
-    100% {
-        background-position: 1000px 0;
-    }
-}
-
-.skeleton {
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 25%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.03) 75%) rgba(30, 41, 59, 0.5);
-    background-size: 1000px 100%;
-    animation: shimmer 2s infinite linear;
-    border-radius: 8px;
-}
-
-.skeleton-text {
-    height: 1.5rem;
-    margin-bottom: 0.5rem;
-    border-radius: 4px;
-}
-
-.skeleton-title {
-    width: 30%;
-    height: 2rem;
-}
-
-.skeleton-meta {
-    width: 20%;
-    height: 1rem;
-    margin-bottom: 1rem;
-}
-
-.skeleton-img {
-    height: 250px;
-    width: 100%;
-    border-radius: 8px;
-}
-
-/* Base Image Containers with Skeleton Background */
+/* The gallery layout determines the slot size before fetching thumbnails. */
 .img-container {
     position: relative;
     overflow: hidden;
-    border-radius: 8px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 25%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.03) 75%) rgba(30, 41, 59, 0.5);
-    background-size: 1000px 100%;
-    animation: shimmer 2s infinite linear;
+    background: #f5f5f5;
 }
 
-
-.img-container.img-loaded {
-    animation: none;
-    background: transparent;
+.gallery-item[aria-hidden="true"] {
+    box-shadow: none !important;
+    cursor: default;
 }
 
 /* ============================================

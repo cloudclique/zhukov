@@ -7,7 +7,7 @@ import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, up
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
-import { createMasonry } from "./masonry.js";
+import { createMasonry, prepareThumbnail, priorityCount } from "./masonry.js?v=2";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
 
@@ -248,7 +248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Keep one observer and one resize handler across reloads and admin edits.
     let galleryViewportObserver = null;
     const { layout: layoutMasonry, imageReady } = createMasonry(
-        gridContainer, FLOW_VIEW_MAX_COLUMNS, () => currentRatioMode !== '1:1' && !gridContainer.firstElementChild?.classList.contains('skeleton')
+        gridContainer, FLOW_VIEW_MAX_COLUMNS, () => currentRatioMode !== '1:1'
     );
     let resizeTimer;
     window.addEventListener('resize', () => {
@@ -260,6 +260,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let loadGalleryReqId = 0;
 
     let lastRenderSignature = null;
+    let displayedKey;
 
     const loadGallery = async (opts = {}) => {
         if (!categoryId) {
@@ -298,22 +299,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
 
         // 1. Instant Cache Render (0ms delay on repeat visits)
+        if (displayedKey !== cacheKey) {
+            // Never retain an admin or archived view while permissions change.
+            headerContainer.replaceChildren();
+            headerContainer.style.minHeight = '';
+            gridContainer.replaceChildren();
+            gridContainer.style.height = '';
+            displayedKey = cacheKey;
+            lastRenderSignature = null;
+        }
         const cached = getCachedData(cacheKey);
         const previewImages = new Map();
-        if (!cached) {
-            // Skeleton Loading State on cold load
-            loadingState.style.display = 'none';
-            headerContainer.innerHTML = `
-                <div class="skeleton skeleton-title" style="margin-bottom: 0.5rem; width: 300px;"></div>
-                <div class="skeleton skeleton-meta" style="width: 200px;"></div>
-            `;
-
-            const spans = [20, 25, 18, 30, 22, 28, 19, 24, 27, 21, 26, 23];
-            gridContainer.innerHTML = spans.map(span =>
-                `<div class="masonry-item skeleton" style="grid-row: span ${span}; min-height: ${span * 10}px; border-radius: 12px;"></div>`
-            ).join('');
-        } else if (cached && Array.isArray(cached.urls) && !gridContainer.querySelector('.masonry-item:not(.skeleton)')) {
-            loadingState.style.display = 'none';
+        loadingState.style.display = 'none';
+        if (cached && Array.isArray(cached.urls) && !gridContainer.querySelector('.masonry-item')) {
+            if (cached.headerWidth === window.innerWidth && Number.isFinite(cached.headerHeight)) {
+                headerContainer.style.minHeight = cached.headerHeight + 'px';
+            }
             const cachedDesc = cached.description ? formatDescription(cached.description) : '';
             headerContainer.innerHTML = `
                 <h2 class="gallery-title">${escapeHtml(cached.categoryName || 'Photoshoot')}</h2>
@@ -338,9 +339,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const derivedThumb = (typeof u === 'string' && u.endsWith('.webp') && !u.endsWith('_thumb.webp'))
                     ? u.replace(/\.webp$/i, '_thumb.webp')
                     : u;
-                img.loading = idx < 6 ? 'eager' : 'lazy';
+                img.loading = idx < priorityCount() ? 'eager' : 'lazy';
                 img.decoding = 'async';
-                if (idx < 6) img.setAttribute('fetchpriority', 'high');
+                if (idx < priorityCount()) img.setAttribute('fetchpriority', 'high');
                 img.onload = () => imageReady(wrapper, img);
                 img.onerror = () => {
                     img.onerror = null;
@@ -503,6 +504,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                         }
                     }
                 } else {
+                    loadingState.style.display = 'block';
+                    headerContainer.replaceChildren();
+                    gridContainer.replaceChildren();
                     loadingState.innerText = "Error: Photoshoot not found.";
                     return;
                 }
@@ -523,13 +527,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Avoid tearing down and rebuilding an identical grid (causes visible flicker)
             const renderSignature = JSON.stringify([isAdmin, showArchived, isSetArchived, freshPayload]);
-            if (opts && opts.skipIfUnchanged && renderSignature === lastRenderSignature && gridContainer.querySelector('.masonry-item:not(.skeleton)')) {
-                setCachedData(cacheKey, freshPayload);
+            if (opts && opts.skipIfUnchanged && renderSignature === lastRenderSignature && gridContainer.querySelector('.masonry-item')) {
                 return;
             }
             lastRenderSignature = renderSignature;
-
-            setCachedData(cacheKey, freshPayload);
 
             // --- Custom Modal Confirmation Helper ---
             const showConfirmModal = ({
@@ -2006,7 +2007,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     wrapper.className = `masonry-item img-container ${selectedPhotoUrls.has(url) ? 'is-selected' : ''}`;
                     wrapper.dataset.index = index;
 
-                    const isPriority = index < 6;
+                    const isPriority = index < priorityCount();
                     const thumbUrl = photoThumbMap.get(url) || null;
                     const displaySrc = thumbUrl || url;
 
@@ -2021,17 +2022,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (reuse) {
                         img.onload = img.onerror = null;
                         if (isPriority) img.loading = 'eager';
-                    } else if (isPriority) {
-                        img.loading = 'eager';
-                        img.decoding = 'async';
-                        img.setAttribute('fetchpriority', 'high');
-                        setPhotoSource(img, displaySrc);
                     } else {
-                        img.dataset.src = displaySrc;
-                        img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'%3E%3C/svg%3E";
-                        img.loading = 'lazy';
-                        img.decoding = 'async';
-                        img.setAttribute('fetchpriority', 'low');
+                        prepareThumbnail(img, displaySrc, isPriority);
                     }
 
                     const handleImageReady = () => imageReady(wrapper, img);
@@ -2293,11 +2285,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             };
 
+            headerContainer.style.minHeight = '';
             renderGrid();
+            // The preview header lacks the live toolbar. Reserve its measured
+            // space on a repeat visit at the same width, including wrapped labels.
+            freshPayload.headerWidth = window.innerWidth;
+            freshPayload.headerHeight = headerContainer.getBoundingClientRect().height;
+            setCachedData(cacheKey, freshPayload);
 
         } catch (error) {
             if (currentReqId !== loadGalleryReqId) return;
             loadFailed = true;
+            loadingState.style.display = 'block';
             console.error("Error loading gallery:", error);
             loadingState.innerText = "An error occurred while loading the gallery.";
         }

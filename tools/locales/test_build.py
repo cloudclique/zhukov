@@ -3,7 +3,7 @@ import json
 import re
 import unittest
 
-from build import OUT, PAGES, LOCALES, GALLERY_ASSETS, Page, JS_TEXT, compact, digest, read
+from build import OUT, PAGES, LOCALES, VERSIONED_ASSETS, Page, JS_TEXT, compact, digest, read
 from content import collect
 from covers import HOST, public_covers, embed
 
@@ -37,11 +37,30 @@ class BuildTests(unittest.TestCase):
                 url = re.search(r'<link id="hero-preload-link" href="([^"]+)"', page)[1]
                 self.assertIn(f'hero-img" src="{url}"', page)
                 self.assertNotIn('/paid/', url)
-                self.assertLess(page.index('hero-preload-link'), page.index('/styles.css'))
+                self.assertLess(page.index('hero-preload-link'), page.index('/styles.'))
 
-    def test_gallery_release(self):
+    def test_loading_layout(self):
+        for code in LOCALES:
+            root = OUT / code
+            home = (root / 'index.html').read_text('utf8')
+            layout = re.findall(r'class="gallery-item is-(\w+)" aria-hidden="true"', home)
+            self.assertEqual(layout, ['horizontal', 'vertical', 'horizontal', 'vertical',
+                                      'vertical', 'horizontal', 'vertical', 'horizontal'])
+            for name in ('index.html', 'about/index.html', 'promotion/index.html', 'photoshoots/index.html'):
+                markup = (root / name).read_text('utf8')
+                requested = re.findall(r'as="font"[^>]+href="/assets/fonts/([^"]+)"', markup)
+                if name.startswith('photoshoots/'):
+                    pack = re.search(r'/assets/fonts/([a-z]+)\.css', markup)[1]
+                    self.assertEqual(len(requested), 2)
+                    for file in requested:
+                        self.assertTrue(file.startswith(pack + '-'))
+                        self.assertTrue((OUT / 'assets/fonts' / file).is_file())
+                else:
+                    self.assertEqual(requested, [])
+
+    def test_asset_release(self):
         worker = (OUT / 'sw.js').read_text('utf8')
-        for name in GALLERY_ASSETS:
+        for name in VERSIONED_ASSETS:
             stem, ext = name.rsplit('.', 1)
             path = re.search(rf'/({re.escape(stem)}\.([a-f0-9]{{12}})\.{ext})\?v=', worker)
             self.assertIsNotNone(path, name)
@@ -101,7 +120,7 @@ class BuildTests(unittest.TestCase):
                         self.assertIn(f'url=/{code}/mood-dash/', page)
                         continue
                     self.assertEqual(page.count('rel="alternate" hreflang='), len(LOCALES))
-                    self.assertIn('src="/site-components.js', page)
+                    self.assertRegex(page, r'src="/site-components\.[a-f0-9]{12}\.js\?v=')
                     self.assertIn('href="/language.css', page)
                     for payload in re.findall(r'<script id="[\w-]+" type="application/json">(.*?)</script>', page, re.S):
                         self.assertIsInstance(json.loads(payload), dict)
@@ -121,7 +140,7 @@ class BuildTests(unittest.TestCase):
                     page = (root / step / 'index.html').read_text('utf8')
                     self.assertIn(f'data-step="{step}"', page)
                     self.assertIn(f'href="/{code}/basket/"', page)
-                    self.assertIn('src="/basket/basket.js', page)
+                    self.assertRegex(page, r'src="/basket/basket\.[a-f0-9]{12}\.js\?v=')
                 upload = (root / 'upload/index.html').read_text('utf8')
                 for field in ('paid-input', 'adult-input', 'collection-price', 'sale-price'):
                     self.assertEqual(upload.count(f'id="{field}"'), 1)

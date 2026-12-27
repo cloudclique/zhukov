@@ -10,6 +10,14 @@ const order = document.getElementById('order');
 const review = document.getElementById('app-content').dataset.step === 'payment';
 const tr = value => window.zhLocale.text(value);
 let generation = 0;
+let renderedUser;
+
+function resetOrder() {
+    order.replaceChildren();
+    order.inert = false;
+    delete order.dataset.filled;
+    order.setAttribute('aria-busy', 'false');
+}
 
 function element(parent, name, style, text) {
     const node = document.createElement(name);
@@ -43,14 +51,19 @@ async function load(id, user) {
     } catch { return { id }; }
 }
 
-function showLine(container, item, user) {
+function showLine(container, item, user, covers) {
     const row = element(container, 'article', 'shop-row');
     const { id, sale, name, cover } = item;
     if (sale && cover.startsWith(collectionApi)) {
-        const img = element(row, 'img');
+        const img = covers.get(cover) || new Image();
+        covers.delete(cover);
         img.alt = '';
         img.loading = 'lazy';
-        img.src = cover;
+        img.decoding = 'async';
+        img.width = 4;
+        img.height = 5;
+        if (img.src !== cover) img.src = cover;
+        row.append(img);
     } else element(row, 'span', 'shop-placeholder');
     const info = element(row, 'div', 'shop-info');
     if (sale) {
@@ -81,10 +94,10 @@ function showLine(container, item, user) {
 async function render() {
     const version = ++generation;
     const user = auth.currentUser;
-    order.replaceChildren();
-    delete order.dataset.filled;
-    order.setAttribute('aria-busy', 'false');
+    if (renderedUser !== user) resetOrder();
+    renderedUser = user;
     if (!user || user.isAnonymous) {
+        resetOrder();
         const panel = element(order, 'div', 'shop-empty');
         element(panel, 'p', 'shop-message', tr('Sign in to view your basket.'));
         const login = element(panel, 'button', 'shop-action', tr('Sign In'));
@@ -94,15 +107,19 @@ async function render() {
     let ids;
     try { ids = readBasket(user); }
     catch {
+        resetOrder();
         element(order, 'p', 'shop-message', tr('Could not update your basket. Please try again.'));
         return;
     }
     if (!ids.length) {
+        resetOrder();
         const panel = element(order, 'div', 'shop-empty');
         element(panel, 'p', 'shop-message', tr('Your basket is empty.'));
         element(panel, 'a', 'shop-action', tr('Photoshoots')).href = window.zhLocale.path('/photoshoots/');
         return;
     }
+    // Retain the current account's layout until the replacement is ready.
+    order.inert = true;
     order.setAttribute('aria-busy', 'true');
     const items = [];
     for (let i = 0; i < ids.length; i += 4) {
@@ -119,14 +136,15 @@ async function render() {
         } catch { /* No trusted result, keep verification required. */ }
     }
     if (version !== generation || user !== auth.currentUser) return;
-    order.setAttribute('aria-busy', 'false');
+    const covers = new Map(Array.from(order.querySelectorAll('img'), img => [img.src, img]));
+    resetOrder();
     order.dataset.filled = '';
     const lines = element(order, 'div', 'shop-lines');
     const summary = element(order, 'section', 'shop-summary');
     element(summary, 'h2', '', tr('Order summary'));
     let total = 0, saved = 0, count = 0;
     for (const item of items) {
-        showLine(lines, item, user);
+        showLine(lines, item, user, covers);
         if (!item.sale || item.owned) continue;
         count++;
         total += item.sale.price;

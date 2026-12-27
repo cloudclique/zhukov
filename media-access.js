@@ -482,7 +482,12 @@ async function refresh() {
     const item = media(src);
     const setId = image.dataset.collection;
     const legacy = !item && setId && src?.startsWith(CLOUDFLARE_WORKER_URL + '/') && src.endsWith('.webp');
+    button.removeAttribute('data-pending');
     if (!item && !legacy) return;
+    if (!item?.paid) {
+        button.textContent = tr('Download');
+        button.setAttribute('data-pending', '');
+    }
     if (item?.paid) reveal(image);
     try {
         const options = await settings();
@@ -497,6 +502,9 @@ async function refresh() {
         button.textContent = tr('Download');
         button.hidden = false;
     } catch { /* Missing configuration or an offline check keeps private controls closed. */ }
+    finally {
+        if (id === epoch) button.removeAttribute('data-pending');
+    }
 }
 
 button.addEventListener('click', async event => {
@@ -622,7 +630,40 @@ export function addSetDownload(parent, setId, title, getUrls) {
     };
 }
 
-new MutationObserver(refresh).observe(image, { attributes: true, attributeFilter: ['src'] });
+// Size the frame from the clicked photograph before it opens. A public
+// thumbnail can paint immediately. Private bytes stay in the access pipeline.
+function prepareFrame() {
+    const src = image.getAttribute('src');
+    const wrapper = image.parentElement;
+    wrapper.style.backgroundImage = '';
+    image.style.removeProperty('--frame-ratio');
+    frame.classList.remove('has-preview', 'has-size');
+    frame.classList.toggle('awaiting-photo', !!src);
+    if (!src) return;
+    image.fetchPriority = 'high';
+    const thumb = document.querySelector('img[data-full-url="' + CSS.escape(src) + '"]');
+    if (!thumb?.naturalWidth || !thumb.naturalHeight || thumb.dataset.src) return;
+    const ratio = thumb.naturalWidth / thumb.naturalHeight;
+    image.style.setProperty('--frame-ratio', ratio);
+    frame.classList.add('has-size');
+    if (!media(src)?.paid && !media(thumb.currentSrc)?.paid && /^https?:/.test(thumb.currentSrc)
+        && thumb.currentSrc !== image.src) {
+        wrapper.style.backgroundImage = 'url(' + JSON.stringify(thumb.currentSrc) + ')';
+        frame.classList.add('has-preview');
+    }
+}
+image.addEventListener('load', () => {
+    if (!image.naturalWidth || image.currentSrc === pendingImage) return;
+    frame.classList.remove('awaiting-photo');
+    image.parentElement.style.backgroundImage = '';
+});
+image.addEventListener('error', () => {
+    if (!frame.classList.contains('has-preview')) frame.classList.remove('awaiting-photo');
+});
+new MutationObserver(() => {
+    prepareFrame();
+    refresh();
+}).observe(image, { attributes: true, attributeFilter: ['src'] });
 function clearPrivate() {
     batch?.abort();
     epoch++;

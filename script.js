@@ -315,9 +315,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (cachedSlots[7]) cachedSlots[7].aspectRatio = 'landscape';
                 gallerySlots = cachedSlots;
                 renderGallerySlots();
-            } else {
-                gallery.innerHTML = '';
-                gallerySlots = [];
             }
         }
 
@@ -391,13 +388,13 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const renderGallerySlots = () => {
-        if (!gallery) return;
-        gallery.innerHTML = '';
-
+        if (!gallery || !gallerySlots.length) return;
         gallerySlots.forEach((slot, index) => {
+            const previous = gallery.children[index];
+            if (previous && previous.querySelector('img')?.dataset.fullUrl === slot.url &&
+                !!previous.querySelector('.slot-edit-btn') === currentIsAdmin) return;
             const item = document.createElement('div');
             item.className = 'gallery-item';
-            item.style.animationDelay = `${index * 0.12}s`;
             if (!slot.url) item.classList.add('empty-slot');
 
             const isLastSlot = (index === gallerySlots.length - 1);
@@ -414,7 +411,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 const img = document.createElement('img');
                 const thumbSrc = getSlotThumbUrl(slot.url);
                 img.dataset.fullUrl = slot.url;
-                img.src = thumbSrc;
                 img.alt = `Featured Image ${index + 1}`;
                 img.loading = 'lazy';
                 img.decoding = 'async';
@@ -424,41 +420,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     }, { once: true });
                 }
 
-                // Real dimension check to dynamically assign vertical vs horizontal orientation
-                const updateOrientation = () => {
-                    // Slots 1, 3, 6, 8 are strictly horizontal in the editorial composition
-                    if (index === 0 || index === 2 || index === 5 || index === 7 || isLastSlot) {
-                        item.classList.remove('is-vertical', 'is-portrait');
-                        item.classList.add('is-horizontal', 'is-landscape');
-                        return;
-                    }
-                    // Slots 2, 4, 5, 7 are strictly vertical in the editorial composition
-                    if (index === 1 || index === 3 || index === 4 || index === 6) {
-                        item.classList.add('is-vertical', 'is-portrait');
-                        item.classList.remove('is-horizontal', 'is-landscape');
-                        return;
-                    }
-                    if (img.naturalWidth && img.naturalHeight) {
-                        const isVertical = img.naturalHeight > img.naturalWidth;
-                        item.classList.toggle('is-vertical', isVertical);
-                        item.classList.toggle('is-portrait', isVertical);
-                        item.classList.toggle('is-horizontal', !isVertical);
-                        item.classList.toggle('is-landscape', !isVertical);
-                    }
-                };
-
-                if (img.complete && img.naturalWidth) {
-                    updateOrientation();
-                } else {
-                    img.addEventListener('load', updateOrientation, { once: true });
-                }
-
+                img.src = thumbSrc;
                 item.appendChild(img);
 
                 // Lightbox on click (only if not admin — admin gets edit button)
                 item.addEventListener('click', (e) => {
                     if (e.target.closest('.slot-edit-btn')) return;
-                    const originSetName = slot.setName || urlToSetNameMap.get(slot.url) || fallbackSetNames[index % fallbackSetNames.length] || 'EDITORIAL ARCHIVE';
+                    const originSetName = gallerySlots[index].setName || urlToSetNameMap.get(slot.url) || fallbackSetNames[index % fallbackSetNames.length] || 'EDITORIAL ARCHIVE';
                     openLightbox(img, originSetName);
                 });
 
@@ -484,7 +452,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 item.appendChild(editBtn);
             }
 
-            gallery.appendChild(item);
+            if (previous) previous.replaceWith(item);
+            else gallery.appendChild(item);
         });
     };
 

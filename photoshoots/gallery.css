@@ -427,6 +427,8 @@
     grid-column: span 1 !important;
     grid-row: auto !important;
     aspect-ratio: 1 / 1 !important;
+    min-width: 0;
+    min-height: 0;
 }
 
 .masonry-grid.ratio-1-1 .masonry-img {
@@ -643,7 +645,7 @@
     user-drag: none !important;
     -webkit-user-select: none !important;
     user-select: none !important;
-    transition: opacity 0.35s ease-out;
+    transition: opacity 0.16s ease-out;
 }
 
 .masonry-item.img-loaded .masonry-img {
@@ -655,6 +657,8 @@
         filter: brightness(1.02) contrast(1.03);
     }
 }
+
+.vogue-loading-state:empty, .gallery-header:empty { display: none; }
 
 .vogue-loading-state {
     text-align: center;
@@ -1257,3 +1261,6 @@
 /* ==========================================================================
    GALLERY — DARK MODE HARMONIZATION
    ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+    .masonry-img { transition: none; }
+}

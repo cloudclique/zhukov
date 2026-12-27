@@ -158,8 +158,10 @@ def alternates(name):
 # Cache-first clients can keep different releases of dependent modules even
 # under a new query string. Give the deployed files distinct paths instead.
 # Dependencies come first so their new paths also change the importing file.
-GALLERY_ASSETS = (
-    'media-access.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
+VERSIONED_ASSETS = (
+    'styles.css', 'site-components.js', 'script.js', 'basket/basket.js', 'basket/basket.css',
+    'promotion/promotion.js', 'media-access.js', 'photoshoots/masonry.js',
+    'photoshoots/set-cards.js', 'photoshoots/collection.js',
     'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
     'photoshoots/gallery.css',
@@ -174,9 +176,9 @@ def link_assets(source, paths, base=''):
     return ASSET_URL.sub(link, source)
 
 
-def publish_gallery_assets():
+def publish_assets():
     paths = {}
-    for name in GALLERY_ASSETS:
+    for name in VERSIONED_ASSETS:
         source = link_assets(read(name), paths, name)
         stem, ext = name.rsplit('.', 1)
         paths[name] = f'{stem}.{digest(source)[:12]}.{ext}'
@@ -198,7 +200,7 @@ def output(pages, catalogs, public, generated, version, covers):
             for path in (ROOT / folder).glob(ext):
                 (OUT / folder).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, OUT / folder / path.name)
-    paths = publish_gallery_assets()
+    paths = publish_assets()
     for name in ['CNAME', '404.html', *SHARED]:
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, OUT / name)
@@ -225,7 +227,14 @@ def output(pages, catalogs, public, generated, version, covers):
                 # The browser sees exactly one language's font declarations.
                 assert result.count(FONT_FALLBACK) == 1, name
                 pack = FONT_PACKS.get(code, 'latin')
-                result = result.replace(FONT_FALLBACK, f'<link rel="stylesheet" href="/assets/fonts/{pack}.css?v=1">')
+                fonts = f'<link rel="stylesheet" href="/assets/fonts/{pack}.css?v=1">'
+                if name not in ('index.html', 'about/index.html', 'promotion/index.html'):
+                    # Start only the two primary faces for this locale. Keep hero request priority unchanged.
+                    files = re.findall(r"url\('([^']+\.woff2)'\)", read(f'assets/fonts/{pack}.css'))
+                    for file in files:
+                        if '-extra.' not in file and '-Italic.' not in file and '-Outfit.' not in file:
+                            fonts += f'\n    <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/{file}">'
+                result = result.replace(FONT_FALLBACK, fonts)
                 group = 'promotions' if name.startswith('promotion/') else 'galleries' if name.startswith('photoshoots/') else ''
                 published = {key: table.get(key, key) for key in public.get(group, []) if table.get(key, key) != key}
                 ui = {key: table[key] for key in sorted(messages[name]) if key in table and key != table[key]}
@@ -233,7 +242,7 @@ def output(pages, catalogs, public, generated, version, covers):
                 for ident, data in [('locale-messages', ui), ('public-messages', published)]:
                     if data:
                         tags.append(f'<script id="{ident}" type="application/json">{compact(data)}</script>')
-                marker = '<script src="/site-components.js'
+                marker = '<script src="/' + paths['site-components.js']
                 assert marker in result
                 result = result.replace(marker, '\n    '.join(tags) + '\n    ' + marker, 1)
             target = OUT / code / name
