@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v97';
+const CACHE_NAME_STATIC = 'zhukov-static-v98';
 const CACHE_NAME_IMAGES = 'zhukov-images-v1';
 const CORE_ASSETS = [
     '/', '/styles.css?v=74', '/language.css?v=1', '/site-components.js?v=48', '/script.js?v=76',
@@ -12,9 +12,9 @@ const PHOTO_ASSETS = [
     '/photoshoots/delete-set-helper.js', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
-    '/photoshoots/': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/script.js?v=60', ...PHOTO_ASSETS],
+    '/photoshoots/': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/script.js?v=60', ...PHOTO_ASSETS],
     '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=47', ...PHOTO_ASSETS],
-    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/archived.js?v=58', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/archived.js?v=58', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=74', '/about/about.js?v=75',
         '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',
