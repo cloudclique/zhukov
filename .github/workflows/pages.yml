@@ -101,7 +101,12 @@ jobs:
           cd output/public
           test -f locale-version.txt && test -f en/index.html && test -f it/photoshoots/gallery.html
           test -z "$(find . \( -name '.*' ! -name . -o -iname 'studio.things' -o -name 'tools' -o -type l \) -print -quit)"
-          rm -f CNAME mood-dash.html ??/mood-dash.html
+          # Preserve legacy dashboard links alongside the directory index.
+          for page in mood-dash.html ??/mood-dash.html; do
+            printf '/%s /%s/ 301\n' "$page" "${page%.html}" >> _redirects
+            rm -- "$page"
+          done
+          rm -f CNAME
       - name: Update the Cloudflare production branch
         env:
           GH_TOKEN: ${{ github.token }}
