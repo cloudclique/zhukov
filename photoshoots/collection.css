@@ -77,12 +77,17 @@
 
 /* Instant prints. Keep the rear photograph clear of neighbouring cards. */
 #polaroid-grid:not([hidden]) {
+    --print-height: calc(var(--set-thumbnail-height) * 1.1);
+    --print-gap: calc(var(--set-thumbnail-height) * .12);
+    /* Two neighbouring half-gaps meet to form a continuous band on each row. */
+    --open-set-band: 0 0 0 calc(var(--print-gap) / 2 + .5px) #eae2dc;
+    /* Keep two stacks side by side even on narrow phones. */
+    --print-width: min(calc(var(--print-height) * 2 / 3), calc((100% - var(--print-gap)) / 2));
     display: grid;
-    /* Use the portrait footprint from Sets, even when only one stack is visible. */
-    grid-template-columns: repeat(auto-fill, min(100%, calc(var(--set-thumbnail-height) * 2 / 3)));
+    grid-template-columns: repeat(auto-fill, var(--print-width));
     justify-content: center;
     align-items: start;
-    gap: calc(var(--set-thumbnail-height) * .16) calc(var(--set-thumbnail-height) * .12);
+    gap: calc(var(--set-thumbnail-height) * .16) var(--print-gap);
     padding: calc(var(--set-thumbnail-height) * .16) 4% calc(100px + env(safe-area-inset-bottom, 0px));
     background: #f7f6f3;
     color: #141414;
@@ -119,7 +124,7 @@
 }
 .print-front {
     position: relative;
-    min-height: var(--set-thumbnail-height);
+    min-height: var(--print-height);
     box-sizing: border-box;
     transform: rotate(-1.5deg);
 }
@@ -150,10 +155,12 @@
     transition: transform .24s;
     color: #141414;
 }
+.print-stack[aria-expanded=true] { box-shadow: var(--open-set-band); }
+.print-stack[aria-expanded=true] .print-front { transform: none; }
 .print-stack[aria-expanded=true] .print-plus { transform: rotate(45deg); }
-.print-stack[aria-expanded=true] .print-front { transform: translateY(-4%); }
+.print-stack[aria-expanded=true] .print-plus, .print-number { color: #8d3936; }
 @media (hover: hover) {
-    .print-stack:hover .print-front { transform: translateY(-4%); }
+    .print-stack[aria-expanded=false]:hover .print-front { transform: translateY(-4%); }
     .print-tile:hover .print-image { opacity: .9; }
 }
 
@@ -163,12 +170,12 @@
 #polaroid-grid .print-tile {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    min-height: var(--set-thumbnail-height);
+    min-height: var(--print-height);
     box-sizing: border-box;
     align-content: space-between;
     background: #fff;
     padding: 5%;
-    box-shadow: 0 2px 6px #24190618;
+    box-shadow: 0 2px 6px #24190618, var(--open-set-band);
     text-align: right;
     transform-origin: left top;
     animation: unfold-print .32s ease-out calc(var(--order) * 55ms) backwards;
