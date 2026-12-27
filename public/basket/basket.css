@@ -1,4 +1,12 @@
+/* Keep the footer in flow so long orders and zoomed text can scroll past it. */
+body.editorial-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+#site-footer-slot { margin-top: auto; }
 .shop-page {
+    width: 100%;
     max-width: 70rem;
     margin: 0 auto;
     padding: clamp(32px, 6vw, 88px) 5vw 110px;

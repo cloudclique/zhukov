@@ -1,4 +1,4 @@
-import { freeFirst, showOffer } from "../collection-shop.js?v=2";
+import { freeFirst, showOffer } from "../collection-shop.js?v=3";
 import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
