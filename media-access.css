@@ -87,6 +87,9 @@ body:has(#lightbox) img[src*="/collections/v1/paid/"]:not([data-paid-view]) {
     transition: none !important;
 }
 img[data-paid-view] { transition: none !important; }
+img[data-paid-view="locked"]:not([srcset^="blob:"]) {
+    filter: url("#preview-contours") !important;
+}
 .selection-mode-active .photo-admin-bar { display: none; }
 .selection-mode-active .access-choice { pointer-events: none; }
 .selection-mode-active .photo-archived-badge { top: 38px; }

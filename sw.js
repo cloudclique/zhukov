@@ -1,10 +1,10 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v114';
+const CACHE_NAME_STATIC = 'zhukov-static-v115';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
-    '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=77',
-    '/gallery-data.js?v=1', '/media-access.js?v=3', '/media-access.css?v=3', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
+    '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=78',
+    '/gallery-data.js?v=1', '/media-access.js?v=4', '/media-access.css?v=4', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
 const PHOTO_ASSETS = [
@@ -13,7 +13,7 @@ const PHOTO_ASSETS = [
 ];
 const PAGE_ASSETS = {
     '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/script.js?v=69', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=52', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=53', ...PHOTO_ASSETS],
     '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=8', '/photoshoots/collection.js?v=5', '/photoshoots/archived.js?v=67', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=75', '/about/about.js?v=75',
@@ -22,7 +22,7 @@ const PAGE_ASSETS = {
         '/_images/moodboard_preview.jpg', '/_images/editing_preview.jpg'
     ],
     '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
-    '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.js?v=3.2'],
+    '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.js?v=3.3'],
     '/basket/': ['/basket/basket.css?v=3', '/basket/basket.js?v=3', '/collection-shop.js?v=3'],
     '/payment/': ['/basket/basket.css?v=3', '/basket/basket.js?v=3', '/collection-shop.js?v=3'],
     '/upload/': ['/upload/upload.css?v=29', '/upload/upload.js?v=32', '/cloudflare-storage.js'],

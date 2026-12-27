@@ -199,6 +199,22 @@ function displayPrivate(img, state, blob, current) {
 }
 
 function displayLocked(img, state) {
+    // Modestly increase local contrast in the already blurred public 8x8
+    // sample. No additional image request, original pixels or persistent copy.
+    // Relative radii keep the same softness in thumbnails and the lightbox.
+    if (!document.getElementById('preview-contours')) {
+        document.body.insertAdjacentHTML('beforeend', `
+            <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+                <defs>
+                    <filter id="preview-contours" primitiveUnits="objectBoundingBox"
+                            x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+                        <feGaussianBlur in="SourceGraphic" stdDeviation=".074" edgeMode="duplicate" result="soft"/>
+                        <feComposite in="soft" in2="SourceGraphic" operator="over" result="padded"/>
+                        <feComposite in="SourceGraphic" in2="padded" operator="arithmetic" k2="2.35" k3="-1.35"/>
+                    </filter>
+                </defs>
+            </svg>`);
+    }
     function loaded() {
         if (locked.get(img) !== state || img.currentSrc.startsWith('blob:')) return;
         state.cancelLoad?.();

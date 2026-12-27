@@ -73,35 +73,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const aboutHeroImg = document.getElementById('about-hero-img') || (isAboutPage ? (document.querySelector('.about-editorial-hero img') || document.getElementById('profile-img')) : null);
     const aboutHeroEditBtn = document.getElementById('about-hero-edit-btn') || (isAboutPage ? (document.querySelector('.about-editorial-hero .slot-edit-btn') || document.getElementById('profile-edit-btn')) : null);
 
-    // Instant Cache Render for Home Hero Image (0ms delay)
-    if (heroImg) {
-        heroImg.loading = 'eager';
-        heroImg.decoding = 'async';
-        heroImg.setAttribute('fetchpriority', 'high');
-        const cachedHero = getCachedData('home_hero_image');
-        if (cachedHero && heroImg.src !== cachedHero) {
-            heroImg.src = cachedHero;
-        } else if (!cachedHero && heroImg.src) {
-            setCachedData('home_hero_image', heroImg.src);
-        }
-    }
-
-    // Instant Cache Render for Home Profile Image (0ms delay)
+    // The page already starts its current cover before Firebase is loaded.
+    // Avoid replacing it with a stale local URL during startup.
     if (profileImg) {
         const cachedProfile = getCachedData('home_profile_image');
         if (cachedProfile && profileImg.src !== cachedProfile) {
             profileImg.src = cachedProfile;
-        }
-    }
-
-    // Instant Cache Render for About Me Hero Image (0ms delay, fallback to home_profile_image if not set)
-    if (aboutHeroImg) {
-        aboutHeroImg.loading = 'eager';
-        aboutHeroImg.decoding = 'async';
-        aboutHeroImg.setAttribute('fetchpriority', 'high');
-        const cachedAboutHero = getCachedData('about_hero_image') || getCachedData('home_profile_image');
-        if (cachedAboutHero && aboutHeroImg.src !== cachedAboutHero) {
-            aboutHeroImg.src = cachedAboutHero;
         }
     }
 
@@ -297,7 +274,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // Sync Homepage Hero Image
         if (data.heroImage) {
             const freshHero = data.heroImage;
-            setCachedData('home_hero_image', freshHero);
             if (heroImg && heroImg.src !== freshHero) {
                 heroImg.src = freshHero;
             }
@@ -315,14 +291,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Sync About Me Page Hero Image (Independent)
         if (data.aboutHeroImage) {
             const freshAboutHero = data.aboutHeroImage;
-            setCachedData('about_hero_image', freshAboutHero);
             if (aboutHeroImg && aboutHeroImg.src !== freshAboutHero) {
                 aboutHeroImg.src = freshAboutHero;
             }
-        } else if (data.profileImage && !getCachedData('about_hero_image')) {
-            if (aboutHeroImg && !aboutHeroImg.src) {
-                aboutHeroImg.src = data.profileImage;
-            }
+        } else if (aboutHeroImg && data.profileImage && aboutHeroImg.src !== data.profileImage) {
+            aboutHeroImg.src = data.profileImage;
         }
     };
 
@@ -1277,7 +1250,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (heroImg) {
                     heroImg.src = url;
                 }
-                setCachedData('home_hero_image', url);
                 window.closeStudioGalleryModal();
 
                 // Save to Firestore in settings/home_gallery
@@ -1315,7 +1287,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (aboutHeroImg) {
                     aboutHeroImg.src = url;
                 }
-                setCachedData('about_hero_image', url);
                 window.closeStudioGalleryModal();
 
                 // Save to Firestore in settings/home_gallery

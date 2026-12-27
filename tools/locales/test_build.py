@@ -5,9 +5,43 @@ import unittest
 
 from build import OUT, PAGES, LOCALES, Page, JS_TEXT, compact, read
 from content import collect
+from covers import HOST, public_covers, embed
 
 
 class BuildTests(unittest.TestCase):
+    def test_only_public_leading_covers(self):
+        url = HOST + 'cover.webp'
+        def promo(slug, image=url, **kwargs):
+            return dict(slug=slug, pageData=[{'columns': [{'blocks': [
+                {'type': 'hero', 'imageUrl': image}
+            ]}]}], **kwargs)
+        offers = [promo('summer', isDefault=True), promo('hidden', private=True),
+                  promo('archived', archived=True), promo('draft', draft=True),
+                  promo('unpublished', published=False), promo('other', 'https://other.invalid/a.webp'),
+                  promo('paid', HOST + 'collections/v1/paid/' + 'a'*36 + '/private.webp'),
+                  promo('board', HOST + 'moodboard_images.jpg'), promo('token', url + '?private=value')]
+        covers = public_covers({'heroImage': url, 'profileImage': url}, offers)
+        self.assertEqual(set(covers['promotions']), {'summer', ''})
+        self.assertEqual(covers['about'], url)
+        self.assertIn('home', public_covers({'heroImage': HOST + 'collections/v1/free/' +
+                                           'b'*36 + '/cover.webp'}, []))
+        for name in ('index.html', 'about/index.html'):
+            page = embed(name, read(name), covers, {url: 'data:image/webp;base64,abc'})
+            self.assertIn('background-image:url(data:image/webp;base64,abc)', page)
+            self.assertEqual(page.count(url), 2)
+
+    def test_hero_requests(self):
+        for code in LOCALES:
+            for name in ('index.html', 'about/index.html'):
+                page = (OUT / code / name).read_text('utf8')
+                url = re.search(r'<link id="hero-preload-link" href="([^"]+)"', page)[1]
+                self.assertIn(f'hero-img" src="{url}"', page)
+                self.assertNotIn('/paid/', url)
+                self.assertLess(page.index('hero-preload-link'), page.index('/styles.css'))
+            gallery = (OUT / code / 'photoshoots/gallery.html').read_text('utf8')
+            module = re.search(r'src="/(media-access.js\?v=\d+)"', gallery)[1]
+            self.assertIn(module, read('photoshoots/gallery.js'))
+
     def test_font_isolation(self):
         packs = {'ru': 'cyr', 'ua': 'cyr', 'cn': 'cn', 'jp': 'jp', 'ko': 'ko', 'th': 'th', 'vi': 'vi'}
         for code in LOCALES:

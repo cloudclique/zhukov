@@ -5,36 +5,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZHUKOV — About</title>
-    <!-- Critical Hero Image Optimization (Preconnect & High-Priority Preload) -->
-    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
-    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
+    <link id="hero-preload-link" href="/_images/theme_main.jpg" rel="preload" as="image" fetchpriority="high">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <script>
-        (function () {
-            try {
-                var cached = localStorage.getItem('zhukov_mem_about_hero_image') || localStorage.getItem('zhukov_mem_home_profile_image');
-                if (cached) {
-                    var parsed = JSON.parse(cached);
-                    if (parsed && parsed.data) {
-                        var link = document.createElement('link');
-                        link.rel = 'preload';
-                        link.as = 'image';
-                        link.href = parsed.data;
-                        link.fetchPriority = 'high';
-                        document.head.appendChild(link);
-                    }
-                }
-            } catch (e) { }
-        })();
-    </script>
     <link rel="stylesheet" href="/styles.css?v=75">
     <link rel="stylesheet" href="/about/about.css?v=75">
     <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
-    <link rel="modulepreload" href="/script.js?v=77">
+    <link rel="modulepreload" href="/script.js?v=78">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
-    <script src="/site-components.js?v=53"></script>
+    <script src="/site-components.js?v=53" defer></script>
 </head>
 
 <body class="editorial-body">
@@ -86,23 +67,8 @@
 
             <!-- Diagonal Full Bleed Image Filling the Cutout Area on the Right (1-to-1 Homepage Angle) -->
             <div class="hero-diagonal-cut-wrapper" id="about-hero-img-container">
-                <img src="" alt="Stanislav Zhukov Atelier Portrait" loading="eager" fetchpriority="high" decoding="async" id="about-hero-img">
-                <script>
-                    (function () {
-                        try {
-                            var cached = localStorage.getItem('zhukov_mem_about_hero_image') || localStorage.getItem('zhukov_mem_home_profile_image');
-                            if (cached) {
-                                var parsed = JSON.parse(cached);
-                                if (parsed && parsed.data) {
-                                    var img = document.getElementById('about-hero-img');
-                                    if (img && parsed.data && img.src !== parsed.data) {
-                                        img.src = parsed.data;
-                                    }
-                                }
-                            }
-                        } catch (e) { }
-                    })();
-                </script>
+                <img id="about-hero-img" src="/_images/theme_main.jpg" alt="Stanislav Zhukov Atelier Portrait"
+                    loading="eager" fetchpriority="high" decoding="async" onload="this.style.opacity=1" onerror="this.style.opacity=0">
                 <button class="slot-edit-btn profile-edit-btn hero-edit-btn about-hero-edit-btn" id="about-hero-edit-btn" style="display: none;"
                     title="Change About Me hero cover image" aria-label="Change About Me hero cover image">✏️</button>
             </div>
@@ -728,7 +694,7 @@
         </div>
     </div>
 
-    <script type="module" src="/script.js?v=77"></script>
+    <script type="module" src="/script.js?v=78"></script>
     <script src="/about/about.js?v=75"></script>
 </body>
 

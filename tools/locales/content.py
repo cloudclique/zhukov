@@ -102,10 +102,15 @@ def public_galleries(mask):
                 yield fields(row['document'])
 
 
-def fetch_public():
+def fetch_public(covers=None):
     flags = ['archived', 'private', 'draft', 'published']
-    return collect(documents('promotions', ['pageData', 'slug', *flags]),
-                   public_galleries(['theme', 'description', *flags]))
+    promotions = list(documents('promotions', ['pageData', 'slug', 'isDefault', *flags]))
+    if covers is not None:
+        from covers import public_covers
+        mask = urlencode({'mask.fieldPaths': ['heroImage', 'aboutHeroImage', 'profileImage']}, doseq=True)
+        with urlopen(BASE + 'settings/home_gallery?' + mask, timeout=20) as response:
+            covers.update(public_covers(fields(json.load(response)), promotions))
+    return collect(promotions, public_galleries(['theme', 'description', *flags]))
 
 
 if __name__ == '__main__':

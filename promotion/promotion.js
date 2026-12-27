@@ -631,6 +631,7 @@ function findPresetByQuery(query) {
 }
 
 // ── 1. Initialization ─────────────────────────────────────────────────────
+let loadingPresets = true;
 function initPromotionApp() {
     initPromotionAuth();
     loadPageData();
@@ -639,6 +640,7 @@ function initPromotionApp() {
 
     // Background cloud sync without blocking 0ms render
     loadPresetsFromFirestore().then(() => {
+        loadingPresets = false;
         const query = getRequestedPresetQuery();
         if (query) {
             loadPageData();
@@ -783,6 +785,8 @@ function renderPage() {
 
     // Preset Not Found Fallback Notice
     if (requestedPresetMissing) {
+        // A known public cover is already visible while the preset is in flight.
+        if (window.promotionCover && loadingPresets) return;
         canvas.innerHTML = `
             <div class="preset-not-found-card">
                 <span class="preset-not-found-kicker">PROMOTION PRESET NOT FOUND</span>
@@ -840,7 +844,28 @@ function renderPage() {
         `;
     }
 
-    canvas.innerHTML = html;
+    // Keep the existing cover through auth, translation and Firestore renders.
+    // An inert template avoids a second request for a must-revalidate image.
+    const cover = canvas.querySelector('.hero-diagonal-cut-wrapper img');
+    if (cover) {
+        const layout = document.createElement('template');
+        layout.innerHTML = html;
+        const next = layout.content.querySelector('.pub-hero-img');
+        let placeholder;
+        if (next && next.getAttribute('src') === cover.getAttribute('src')) {
+            cover.alt = next.alt;
+            cover.className = next.className;
+            cover.id = next.id;
+            cover.style.cssText = next.style.cssText;
+            // Moving a live image into a template's separate document restarts it.
+            placeholder = document.createComment('cover');
+            next.replaceWith(placeholder);
+        }
+        canvas.replaceChildren(layout.content);
+        placeholder?.replaceWith(cover);
+    } else {
+        canvas.innerHTML = html;
+    }
 
     // Attach inline contenteditable listeners in edit mode
     if (isEditActive) {
@@ -1114,6 +1139,8 @@ function localizedBlock(block) {
 }
 
 function renderBlock(block, colId, blockIndex, isEditActive) {
+    // Translation clones the block, so identify the leading image first.
+    const first = pageData[0]?.columns?.[0]?.blocks?.[0] === block;
     if (!isEditActive && window.zhLocale.code !== 'en') block = localizedBlock(block);
     let contentHtml = '';
     const alignClass = `align-${block.align || 'left'}`;
@@ -1122,7 +1149,9 @@ function renderBlock(block, colId, blockIndex, isEditActive) {
         case 'hero':
             const heroTag = block.tag || '01 / CONCEPT / EDITORIAL';
             const heroSubdeck = block.subdeck || 'Where darkness meets light. Exclusive, artistic, and sensual photography that redefines your perspective.';
-            const heroImg = block.imageUrl || '/_images/theme_main.jpg';
+            const hint = first && !isEditActive && window.promotionCover;
+            const heroImg = (hint && (loadingPresets || (!getRequestedPresetQuery() && block.id === 'b_hero_1'))
+                && hint.url) || block.imageUrl || '/_images/theme_main.jpg';
             const heroAlt = block.imageAlt || 'Editorial Hero Photography';
 
             // Hero image alignment
@@ -1293,8 +1322,9 @@ function renderBlock(block, colId, blockIndex, isEditActive) {
                             ${addElementMenu}
                         </div>
                     </div>
-                    <div class="pub-hero-diagonal-cut-wrapper hero-diagonal-cut-wrapper">
-                        <img src="${heroImg}" alt="${escapeHtml(heroAlt)}" class="pub-hero-img" id="hero-img" loading="eager" fetchpriority="high" decoding="async" style="object-position: ${heroImgPosition} !important;">
+                    <div class="pub-hero-diagonal-cut-wrapper hero-diagonal-cut-wrapper"
+                        ${hint && hint.url === heroImg && hint.sample ? `style="background:url(${hint.sample}) ${hint.position} / cover"` : ''}>
+                        <img src="${escapeHtml(heroImg)}" alt="${escapeHtml(heroAlt)}" class="pub-hero-img" id="hero-img" loading="${first ? 'eager' : 'lazy'}" fetchpriority="${first ? 'high' : 'auto'}" decoding="async" style="object-position: ${heroImgPosition} !important;">
                         ${isEditActive ? `
                             <button type="button" class="pub-hero-photo-btn" onclick="openBlockSettingsModal('${block.id}')" title="Change Hero Image & Alignment">
                                 📷 Hero Image & Alignment

@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 from urllib.request import urlopen
 
 from content import fetch_public
+from covers import embed, prepare
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -151,7 +152,8 @@ def alternates(name):
         for code, tag in LOCALES.items())
 
 
-def output(pages, catalogs, public, generated, version):
+def output(pages, catalogs, public, generated, version, covers):
+    samples = prepare(covers)
     OUT.mkdir(exist_ok=True)
     for folder in ['_images', 'assets']:
         shutil.copytree(ROOT / folder, OUT / folder, dirs_exist_ok=True)
@@ -162,9 +164,11 @@ def output(pages, catalogs, public, generated, version):
             for path in (ROOT / folder).glob(ext):
                 (OUT / folder).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, OUT / folder / path.name)
-    for name in ['CNAME', '404.html', *PAGES, *SHARED]:
+    for name in ['CNAME', '404.html', *SHARED]:
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, OUT / name)
+    for name in PAGES:
+        (OUT / name).write_text(embed(name, pages[name].source, covers, samples), 'utf8')
 
     common = set(EXTRA)
     for name in SHARED:
@@ -178,7 +182,7 @@ def output(pages, catalogs, public, generated, version):
         catalog = catalogs.get(code, {})
         table = {**generated.get(code, {}), **catalog}
         for name in PAGES:
-            result = pages[name].localized(code, table)
+            result = embed(name, pages[name].localized(code, table), covers, samples)
             if name != 'mood-dash.html':
                 # The browser sees exactly one language's font declarations.
                 assert result.count(FONT_FALLBACK) == 1, name
@@ -213,13 +217,14 @@ def build(online):
     source.update(EXTRA)
     for name in PAGES:
         source.update(normalize(key) for _, key in JS_TEXT.findall(script_source(name)) if not KEEP.fullmatch(key))
-    public = fetch_public() if online else load(WORK / 'public.json', {})
-    version = digest(os.environ.get('GITHUB_SHA', 'local') + compact(public))
+    covers = {} if online else load(WORK / 'covers.json', {})
+    public = fetch_public(covers) if online else load(WORK / 'public.json', {})
+    version = digest(os.environ.get('GITHUB_SHA', 'local') + compact(public) + compact(covers))
     if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
         try:
             with urlopen('https://zhukov.studio/locale-version.txt?rev=' + version, timeout=15) as response:
                 if response.read().decode().strip() == version:
-                    print('Already published, no text changes.')
+                    print('Already published, no text or cover changes.')
                     return
         except OSError:
             pass
@@ -236,7 +241,7 @@ def build(online):
         cache_file.write_text(compact(generated), 'utf8')
     elif todo:
         (WORK / 'missing.json').write_text(compact(pending), 'utf8')
-    output(pages, catalogs, public, generated, version)
+    output(pages, catalogs, public, generated, version, covers)
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
             f.write('publish=true\n')
