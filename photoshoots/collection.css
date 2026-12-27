@@ -36,6 +36,15 @@
     font-size: 16px;
 }
 
+/* Leave room for the logo and sign-out button on either side of the admin links. */
+@media (min-width: 769px) {
+    html.is-admin .vogue-nav-links {
+        max-width: calc(100% - 15rem);
+        flex-wrap: wrap;
+        row-gap: .2rem;
+    }
+}
+
 @media (max-width: 768px) {
     html { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     .sort-controls-right { flex: auto; }
@@ -69,10 +78,12 @@
 /* Instant prints. Keep the rear photograph clear of neighbouring cards. */
 #polaroid-grid:not([hidden]) {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* Use the portrait footprint from Sets, even when only one stack is visible. */
+    grid-template-columns: repeat(auto-fill, min(100%, calc(var(--set-thumbnail-height) * 2 / 3)));
+    justify-content: center;
     align-items: start;
-    gap: clamp(42px, 6vw, 100px) 5vw;
-    padding: clamp(36px, 5vw, 90px) 6vw calc(100px + env(safe-area-inset-bottom, 0px));
+    gap: calc(var(--set-thumbnail-height) * .16) calc(var(--set-thumbnail-height) * .12);
+    padding: calc(var(--set-thumbnail-height) * .16) 4% calc(100px + env(safe-area-inset-bottom, 0px));
     background: #f7f6f3;
     color: #141414;
     font-family: 'Inter', sans-serif;
@@ -106,7 +117,12 @@
     transform: translate(2%, -3%) rotate(5deg);
     background-color: #fffefa;
 }
-.print-front { position: relative; transform: rotate(-1.5deg); }
+.print-front {
+    position: relative;
+    min-height: var(--set-thumbnail-height);
+    box-sizing: border-box;
+    transform: rotate(-1.5deg);
+}
 .print-stack:nth-of-type(even) .print-front { transform: rotate(1.5deg); }
 .print-stack:nth-of-type(even) .print-back { transform: translate(-2%, -3%) rotate(-5deg); }
 .print-image {
@@ -119,18 +135,18 @@
 }
 .print-caption {
     display: block;
-    font: 400 clamp(1.15rem, 2.2vw, 2.7rem)/1.13 'Instrument Serif', Georgia, serif;
-    margin: .45em 0 .25em;
+    font: 400 max(1rem, calc(var(--set-thumbnail-height) * .075))/1.13 'Instrument Serif', Georgia, serif;
+    margin: .3em 0 .1em;
 }
 .print-foot, .print-number {
-    font-size: clamp(.62rem, .78vw, .75rem);
+    font-size: max(.625rem, calc(var(--set-thumbnail-height) * .042));
     font-weight: 500;
     letter-spacing: .045em;
     color: #575757;
 }
 .print-foot { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 .print-plus {
-    font: 300 1.4rem/1 'Inter', sans-serif;
+    font: 300 1.125rem/1 'Inter', sans-serif;
     transition: transform .24s;
     color: #141414;
 }
@@ -147,6 +163,9 @@
 #polaroid-grid .print-tile {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    min-height: var(--set-thumbnail-height);
+    box-sizing: border-box;
+    align-content: space-between;
     background: #fff;
     padding: 5%;
     box-shadow: 0 2px 6px #24190618;
@@ -156,30 +175,20 @@
 }
 .print-number { padding-top: .5em; }
 #polaroid-grid .print-all {
-    aspect-ratio: 4 / 5.4;
-    width: 100%;
-    align-self: start;
-    box-sizing: border-box;
     background: #171717;
     color: white;
     justify-items: start;
-    align-content: space-between;
     padding: 10%;
-    font-size: clamp(.82rem, 1.2vw, 1.35rem);
+    font-size: max(.82rem, calc(var(--set-thumbnail-height) * .06));
     text-decoration: none;
     text-align: left;
 }
-.print-arrow { justify-self: end; font: 300 clamp(2rem, 3vw, 4rem)/1 sans-serif; }
+.print-arrow { justify-self: end; font: 300 calc(var(--set-thumbnail-height) * .16)/1 sans-serif; }
 @keyframes unfold-print {
     from { opacity: 0; transform: perspective(600px) rotateY(-55deg) rotate(-4deg); }
     to { opacity: 1; transform: none; }
 }
-@media (max-width: 1000px) {
-    #polaroid-grid:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 640px) {
-    #polaroid-grid:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #polaroid-grid:not([hidden]) { column-gap: 7vw; }
     .print-stack { scroll-margin-top: 75px; }
     .category-actions > * { min-height: 34px; }
     .print-foot { letter-spacing: normal; gap: .15rem; }
