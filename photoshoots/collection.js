@@ -35,6 +35,53 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
     const preview = document.createElement('section');
     preview.className = 'print-preview';
     preview.id = 'print-preview';
+    const strip = element('div', 'print-strip');
+    const previousPage = arrow(-1, text('Previous photos'));
+    const nextPage = arrow(1, text('Next photos'));
+    preview.append(previousPage, strip, nextPage);
+
+    // Keep the edge of the next photo visible without cutting through its label.
+    const panels = window.IntersectionObserver && new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            entry.target.classList.toggle('is-partial', entry.intersectionRatio < .96);
+        }
+    }, { root: strip, threshold: .96 });
+
+    function arrow(direction, title) {
+        const button = element('button', 'print-nav', direction < 0 ? '\u2039' : '\u203a');
+        button.type = 'button';
+        button.hidden = true;
+        button.setAttribute('aria-label', title);
+        button.addEventListener('click', () => {
+            const panel = strip.firstElementChild.offsetWidth;
+            const count = Math.max(1, Math.floor(strip.clientWidth / panel));
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            strip.scrollBy({ left: direction * count * panel, behavior: reduced ? 'instant' : 'smooth' });
+        });
+        return button;
+    }
+
+    function updateArrows() {
+        previousPage.hidden = strip.scrollLeft <= 1;
+        nextPage.hidden = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+    }
+
+    // Reserve the selected row for the cover and its continuous strip. The
+    // other stacks flow around it and keep their original order on collapse.
+    function positionPreview() {
+        if (!active || grid.hidden) return;
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+        const index = Array.prototype.indexOf.call(grid.children, active);
+        const row = String(1 + Math.floor(index / columns));
+        if (grid.style.getPropertyValue('--print-row') !== row) {
+            grid.style.setProperty('--print-row', row);
+        }
+        updateArrows();
+    }
+
+    strip.addEventListener('scroll', updateArrows, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(positionPreview).observe(grid);
+    else window.addEventListener('resize', positionPreview);
 
     function choose(next) {
         mode = next;
@@ -118,8 +165,10 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         active.setAttribute('aria-expanded', 'false');
         active.removeAttribute('aria-controls');
         active.removeAttribute('title');
+        panels?.disconnect();
         preview.remove();
-        preview.replaceChildren();
+        strip.replaceChildren();
+        grid.style.removeProperty('--print-row');
         if (focus) active.focus();
         active = null;
     }
@@ -133,7 +182,7 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
         button.setAttribute('aria-controls', preview.id);
         button.title = text('Close preview');
         preview.setAttribute('aria-label', set.categoryName);
-        // Keep the cover in place. The other exposures occupy the next grid cells.
+        // Start beside the cover with the second shot, if available.
         const start = set.urls.length > 1 ? 1 : 0;
         set.urls.slice(start, start + 5).forEach((url, i) => {
             const tile = element('button', 'print-tile');
@@ -146,18 +195,21 @@ export function setupCollection({ storageKey, archived, onChange, getThumbnailUr
                 const model = set.categoryId === 'single-shots' ? null : set.modelName;
                 openLightbox(img, set.categoryName, set.categoryId, model);
             });
-            preview.appendChild(tile);
+            strip.appendChild(tile);
         });
         const link = element('a', 'print-tile print-all');
         link.href = path('/photoshoots/gallery.html?id=' + encodeURIComponent(set.categoryId) + (archived ? '&from=archived' : ''));
-        link.style.setProperty('--order', preview.childElementCount);
+        link.style.setProperty('--order', strip.childElementCount);
         link.append(element('span', 'print-arrow', '↗'), element('span', '', text('View all')));
-        preview.appendChild(link);
+        strip.appendChild(link);
         button.after(preview);
+        strip.scrollLeft = 0;
+        positionPreview();
+        if (panels) for (const tile of strip.children) panels.observe(tile);
 
         // Closing an earlier stack can move this one above the screen.
         const bounds = button.getBoundingClientRect();
-        if (bounds.top < 70 || preview.firstElementChild.getBoundingClientRect().bottom > innerHeight - 80) {
+        if (bounds.top < 70 || bounds.bottom > innerHeight - 80) {
             const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
             button.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
         }

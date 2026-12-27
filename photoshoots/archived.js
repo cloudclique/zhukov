@@ -5,7 +5,7 @@ import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { deletePhotoshootSet } from "./delete-set-helper.js";
 import { getRatio, setRatio } from "./image-ratios.js";
-import { setupCollection } from "./collection.js";
+import { setupCollection } from "./collection.js?v=2";
 import { createMasonry } from "./masonry.js";
 
 // --- CONFIGURATION ---

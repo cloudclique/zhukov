@@ -79,8 +79,6 @@
 #polaroid-grid:not([hidden]) {
     --print-height: calc(var(--set-thumbnail-height) * 1.1);
     --print-gap: calc(var(--set-thumbnail-height) * .12);
-    /* Two neighbouring half-gaps meet to form a continuous band on each row. */
-    --open-set-band: 0 0 0 calc(var(--print-gap) / 2 + .5px) #eae2dc;
     /* Keep two stacks side by side even on narrow phones. */
     --print-width: min(calc(var(--print-height) * 2 / 3), calc((100% - var(--print-gap)) / 2));
     display: grid;
@@ -143,7 +141,7 @@
     font: 400 max(1rem, calc(var(--set-thumbnail-height) * .075))/1.13 'Instrument Serif', Georgia, serif;
     margin: .3em 0 .1em;
 }
-.print-foot, .print-number {
+.print-foot {
     font-size: max(.625rem, calc(var(--set-thumbnail-height) * .042));
     font-weight: 500;
     letter-spacing: .045em;
@@ -155,45 +153,109 @@
     transition: transform .24s;
     color: #141414;
 }
-.print-stack[aria-expanded=true] { box-shadow: var(--open-set-band); }
+/* The cover stays in front of the first fold, with its paper backing visible. */
+.print-stack { scroll-margin-top: 110px; }
+.print-stack[aria-expanded=true] {
+    grid-column: 1;
+    grid-row: var(--print-row);
+    z-index: 1;
+    box-shadow: 0 0 0 calc(var(--print-gap) / 2) #eae2dc;
+}
 .print-stack[aria-expanded=true] .print-front { transform: none; }
-.print-stack[aria-expanded=true] .print-plus { transform: rotate(45deg); }
-.print-stack[aria-expanded=true] .print-plus, .print-number { color: #8d3936; }
+.print-stack[aria-expanded=true] .print-plus { transform: rotate(45deg); color: #8d3936; }
 @media (hover: hover) {
     .print-stack[aria-expanded=false]:hover .print-front { transform: translateY(-4%); }
     .print-tile:hover .print-image { opacity: .9; }
 }
 
-/* Lay the preview's children directly into the stack grid in reading order. */
-.print-preview { display: contents; }
-.print-stack { scroll-margin-top: 110px; }
-#polaroid-grid .print-tile {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-height: var(--print-height);
-    box-sizing: border-box;
-    align-content: space-between;
-    background: #fff;
-    padding: 5%;
-    box-shadow: 0 2px 6px #24190618, var(--open-set-band);
-    text-align: right;
-    transform-origin: left top;
-    animation: unfold-print .32s ease-out calc(var(--order) * 55ms) backwards;
+.print-preview {
+    grid-column: 2 / -1;
+    grid-row: var(--print-row);
+    position: relative;
+    min-width: 0;
+    margin-left: calc(-1 * var(--print-gap));
+    margin-top: calc(var(--print-height) * .045);
 }
-.print-number { padding-top: .5em; }
+.print-strip {
+    display: flex;
+    height: calc(var(--print-height) * .93);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+}
+.print-strip::-webkit-scrollbar { display: none; }
+
+/* Alternate the slopes of adjoining prints without distorting the photographs. */
+#polaroid-grid .print-tile {
+    position: relative;
+    flex: 0 1 calc(var(--print-height) * .54);
+    min-width: calc(var(--print-height) * .48);
+    height: 100%;
+    box-sizing: border-box;
+    background: #e6e3dd;
+    scroll-snap-align: start;
+    clip-path: polygon(0 0, 100% 3%, 100% 100%, 0 97%);
+    transform-origin: left center;
+    animation: unfold-print .17s ease-out calc(var(--order) * 105ms) backwards;
+}
+#polaroid-grid .print-tile:nth-child(even) {
+    --fold-angle: 85deg;
+    clip-path: polygon(0 3%, 100% 0, 100% 97%, 0 100%);
+}
+.print-tile .print-image { height: 100%; }
+.print-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, #1d100633, transparent 24%, #fff1 95%, #fff3);
+}
+.print-tile:nth-child(even)::after { transform: scaleX(-1); }
+.print-tile.is-partial span { opacity: 0; }
+.print-number {
+    position: absolute;
+    bottom: 0;
+    inset-inline: 0;
+    padding: 18% 7% 10%;
+    text-align: right;
+    color: #fff;
+    font-size: .68rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .05em;
+    background: linear-gradient(transparent, #0009);
+}
 #polaroid-grid .print-all {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     background: #171717;
     color: white;
-    justify-items: start;
-    padding: 10%;
+    padding: calc(var(--print-height) * .06);
     font-size: max(.82rem, calc(var(--set-thumbnail-height) * .06));
     text-decoration: none;
-    text-align: left;
 }
-.print-arrow { justify-self: end; font: 300 calc(var(--set-thumbnail-height) * .16)/1 sans-serif; }
+.print-arrow { align-self: end; font: 300 calc(var(--set-thumbnail-height) * .16)/1 sans-serif; }
+#polaroid-grid .print-nav:not([hidden]) {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 40px;
+    background: #171717a6;
+    color: white;
+    font: 1.65rem/1 sans-serif;
+}
+.print-nav:first-child { left: 0; }
+.print-nav:last-child { right: 0; }
+#polaroid-grid .print-preview :focus-visible { outline: 2px solid white; outline-offset: -5px; }
 @keyframes unfold-print {
-    from { opacity: 0; transform: perspective(600px) rotateY(-55deg) rotate(-4deg); }
-    to { opacity: 1; transform: none; }
+    from { transform: perspective(900px) rotateY(var(--fold-angle, -85deg)); opacity: 0; }
+    to { transform: none; opacity: 1; }
 }
 @media (max-width: 640px) {
     .print-stack { scroll-margin-top: 75px; }
