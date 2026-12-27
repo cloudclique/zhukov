@@ -142,6 +142,7 @@ function release(img) {
     const state = locked.get(img);
     if (!state) return;
     locked.delete(img);
+    state.cancelLoad?.();
     delete img.dataset.paidView;
     if (state.blob) {
         if (img.getAttribute('srcset') === state.blob) img.removeAttribute('srcset');
@@ -163,6 +164,54 @@ function privateView(item, user) {
     return inFlight.get(key).promise;
 }
 
+// Firefox may resolve decode() for the old preview after a srcset change.
+// The load event for the actual blob, not a decoded public preview, is the
+// point at which a private image is safe to show.
+function displayPrivate(img, state, blob, current) {
+    const prior = state.blob;
+    const url = URL.createObjectURL(blob);
+    state.blob = url;
+    state.bytes = blob;
+    return new Promise((resolve, reject) => {
+        function cleanup() {
+            img.removeEventListener('load', loaded);
+            img.removeEventListener('error', failed);
+            state.cancelLoad = null;
+            if (prior) URL.revokeObjectURL(prior);
+        }
+        function loaded() {
+            if (!current() || img.currentSrc !== url || !img.naturalWidth) return;
+            cleanup();
+            img.dataset.paidView = 'clear';
+            resolve();
+        }
+        function failed() {
+            if (img.currentSrc !== url) return;
+            cleanup();
+            reject(Error('Private preview unavailable'));
+        }
+        state.cancelLoad = () => { cleanup(); resolve(); };
+        img.addEventListener('load', loaded);
+        img.addEventListener('error', failed);
+        img.srcset = url;
+        if (img.complete) loaded();
+    });
+}
+
+function displayLocked(img, state) {
+    function loaded() {
+        if (locked.get(img) !== state || img.currentSrc.startsWith('blob:')) return;
+        state.cancelLoad?.();
+        img.dataset.paidView = 'locked';
+    }
+    state.cancelLoad = () => {
+        img.removeEventListener('load', loaded);
+        state.cancelLoad = null;
+    };
+    img.addEventListener('load', loaded);
+    loaded();
+}
+
 async function reveal(img) {
     const item = media(img.getAttribute('src'));
     if (!ready || suspended || !item?.paid || !img.isConnected) return;
@@ -180,8 +229,7 @@ async function reveal(img) {
             for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
         }
         if (!permission.allowed) {
-            if (img.currentSrc.startsWith('blob:')) await img.decode();
-            if (current() && !img.currentSrc.startsWith('blob:')) img.dataset.paidView = 'locked';
+            displayLocked(img, state);
             return;
         }
         // Display the already authorized thumbnail while opening the lightbox.
@@ -190,31 +238,21 @@ async function reveal(img) {
             const thumb = item.path.replace(/\.webp$/, '_thumb.webp');
             for (const [other, previous] of locked) {
                 if (previous.path === thumb && other.dataset.paidView === 'clear' && previous.bytes) {
-                    state.blob = URL.createObjectURL(previous.bytes);
-                    img.srcset = state.blob;
-                    await img.decode();
+                    await displayPrivate(img, state, previous.bytes, current);
                     if (!current()) return;
-                    if (img.currentSrc === state.blob) img.dataset.paidView = 'clear';
                     break;
                 }
             }
         }
         const blob = await privateView(item, user);
         if (!current()) return;
-        const prior = state.blob;
-        state.bytes = blob;
-        state.blob = URL.createObjectURL(blob);
-        img.srcset = state.blob;
-        if (prior) URL.revokeObjectURL(prior);
-        await img.decode();
-        if (current() && img.currentSrc === state.blob) img.dataset.paidView = 'clear';
+        await displayPrivate(img, state, blob, current);
     } catch {
         if (!current()) return;
         release(img);
         const fallback = { path: item.path };
         locked.set(img, fallback);
-        if (img.currentSrc.startsWith('blob:')) await img.decode().catch(() => {});
-        if (locked.get(img) === fallback && !img.currentSrc.startsWith('blob:')) img.dataset.paidView = 'locked';
+        displayLocked(img, fallback);
     }
 }
 

@@ -1,7 +1,7 @@
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, getDocFromServer } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db } from '../firebase-config.js';
-import { collectionApi, offerFor, priceLine, money, readBasket, writeBasket, basketKey } from '../collection-shop.js?v=1';
+import { collectionApi, offerFor, priceLine, money, readBasket, writeBasket, basketKey } from '../collection-shop.js?v=2';
 import { registerSiteServiceWorker } from '../site-cache.js';
 
 registerSiteServiceWorker();
@@ -54,14 +54,19 @@ function showLine(container, item, user) {
     } else element(row, 'span', 'shop-placeholder');
     const info = element(row, 'div', 'shop-info');
     if (sale) {
+        const detail = element(info, 'div', 'shop-meta');
+        if (item.adult) {
+            const badge = element(detail, 'span', 'shop-rating', '18+');
+            badge.title = item.verified ? tr('Age verified') : tr('Adult verification required');
+        }
+        element(detail, 'span', '', tr('Photographs') + ' / ' + String(sale.count).padStart(2, '0'));
         const link = element(info, 'a', 'shop-name', name);
         link.translate = false;
         link.href = window.zhLocale.path('/photoshoots/gallery') + '?id=' + encodeURIComponent(id);
-        element(info, 'p', 'shop-detail', tr('Locked') + ' · ' + sale.count);
-        if (item.adult) element(info, 'p', 'shop-detail', item.verified ? tr('Age verified') : tr('Adult verification required'));
     } else element(info, 'p', 'shop-detail', tr('Collection unavailable'));
     if (!review) {
         const remove = element(info, 'button', 'shop-remove', tr('Remove'));
+        if (name) remove.setAttribute('aria-label', tr('Remove') + ' · ' + name);
         remove.onclick = () => {
             try {
                 writeBasket(user, readBasket(user).filter(value => value !== id));
@@ -77,9 +82,12 @@ async function render() {
     const version = ++generation;
     const user = auth.currentUser;
     order.replaceChildren();
+    delete order.dataset.filled;
     order.setAttribute('aria-busy', 'false');
     if (!user || user.isAnonymous) {
-        const login = element(order, 'button', 'shop-action', tr('Sign In'));
+        const panel = element(order, 'div', 'shop-empty');
+        element(panel, 'p', 'shop-message', tr('Sign in to view your basket.'));
+        const login = element(panel, 'button', 'shop-action', tr('Sign In'));
         login.onclick = signIn;
         return;
     }
@@ -90,7 +98,9 @@ async function render() {
         return;
     }
     if (!ids.length) {
-        element(order, 'p', 'shop-message', tr('Your basket is empty.'));
+        const panel = element(order, 'div', 'shop-empty');
+        element(panel, 'p', 'shop-message', tr('Your basket is empty.'));
+        element(panel, 'a', 'shop-action', tr('Photoshoots')).href = window.zhLocale.path('/photoshoots/');
         return;
     }
     order.setAttribute('aria-busy', 'true');
@@ -110,21 +120,34 @@ async function render() {
     }
     if (version !== generation || user !== auth.currentUser) return;
     order.setAttribute('aria-busy', 'false');
+    order.dataset.filled = '';
     const lines = element(order, 'div', 'shop-lines');
     const summary = element(order, 'section', 'shop-summary');
-    let total = 0, saved = 0;
+    element(summary, 'h2', '', tr('Order summary'));
+    let total = 0, saved = 0, count = 0;
     for (const item of items) {
         showLine(lines, item, user);
         if (!item.sale || item.owned) continue;
+        count++;
         total += item.sale.price;
         saved += (item.sale.regularPrice || item.sale.price) - item.sale.price;
     }
+    const subtotal = element(summary, 'p', 'shop-subtotal', tr('Photoshoots') + ' × ' + count);
+    element(subtotal, 'span', '', money(total + saved));
     if (saved) {
         const savings = element(summary, 'p', 'shop-savings', tr('Discount'));
         element(savings, 'span', '', '−' + money(saved));
     }
     const due = element(summary, 'p', 'shop-total', tr('Total'));
     element(due, 'strong', '', money(total));
+    const restricted = items.filter(item => item.adult && !item.owned);
+    if (restricted.length) {
+        const verified = restricted.every(item => item.verified);
+        const notice = element(summary, 'div', verified ? 'shop-notice verified' : 'shop-notice');
+        notice.setAttribute('role', 'status');
+        element(notice, 'span', 'shop-rating', '18+');
+        element(notice, 'span', '', verified ? tr('Age verified') : tr('Adult verification required'));
+    }
     if (review) {
         element(summary, 'p', 'shop-detail', tr('Payment is not available yet. No money has been taken.'));
         // A provider must authorize the entire order and verify restricted

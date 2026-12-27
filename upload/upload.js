@@ -1,4 +1,4 @@
-import { prices } from "../collection-shop.js?v=1";
+import { prices } from "../collection-shop.js?v=2";
 import { saveOrder } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, runTransaction, collection, arrayUnion, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
