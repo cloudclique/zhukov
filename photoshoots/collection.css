@@ -250,6 +250,11 @@
     color: white;
     font: 1.65rem/1 sans-serif;
 }
+/* Give a lone preview the same portrait crop as its cover. */
+#polaroid-grid .print-tile:first-child:nth-last-child(2) {
+    min-width: min(100%, calc(var(--print-height) * .75));
+}
+#polaroid-grid .print-preview:has(.print-all:nth-child(2)) .print-nav { top: 23%; }
 .print-nav:first-child { left: 0; }
 .print-nav:last-child { right: 0; }
 #polaroid-grid .print-preview :focus-visible { outline: 2px solid white; outline-offset: -5px; }
