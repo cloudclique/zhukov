@@ -110,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
+        lightboxImg.dataset.collection = categoryId || '';
         lightboxImg.src = targetSrc;
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();

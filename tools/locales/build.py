@@ -128,7 +128,7 @@ class Page(HTMLParser):
 
 # Only take literal interface strings. Never run JS or extract user inputs.
 JS_TEXT = re.compile(
-    r"""(?:\.(?:innerText|textContent|placeholder|title)\s*=|\b(?:showToast|alert|confirm)\()\s*"""
+    r"""(?:\.(?:innerText|textContent|placeholder|title)\s*=|\b(?:showToast|alert|confirm|tr)\()\s*"""
     r"""(['"])([A-Za-z][^'"\n\\]{2,})\1\s*(?=[;,\)])""")
 
 

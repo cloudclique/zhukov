@@ -1,3 +1,4 @@
+import { galleryDocuments } from "./gallery-data.js?v=1";
 import { attachTiltEffect } from "./photo-tilt.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, updateDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -244,8 +245,8 @@ document.addEventListener('DOMContentLoaded', () => {
         hasLoadedOriginSets = true;
         try {
             const [setsSnap, singleSnap] = await Promise.all([
-                getDocs(collection(db, 'photo_sets')),
-                getDocs(collection(db, 'single_shots'))
+                galleryDocuments('photo_sets', currentIsAdmin),
+                galleryDocuments('single_shots', currentIsAdmin)
             ]);
 
             setsSnap.forEach(docSnap => {

@@ -2,7 +2,7 @@
 import json
 import re
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 BASE = "https://firestore.googleapis.com/v1/projects/zhukovphotograpy/databases/(default)/documents/"
 PROMO_FIELDS = (
@@ -85,10 +85,27 @@ def collect(promotions, galleries):
     return {'promotions': sorted(promos), 'galleries': sorted(photos)}
 
 
+def public_galleries(mask):
+    # Firestore verifies the query itself before returning any documents.
+    # An unfiltered collection listing would also include archived sets.
+    query = {
+        "from": [{"collectionId": "photo_sets"}],
+        "select": {"fields": [{"fieldPath": key} for key in mask]},
+        "where": {"fieldFilter": {"field": {"fieldPath": "archived"},
+                                  "op": "EQUAL", "value": {"booleanValue": False}}},
+    }
+    request = Request(BASE.rstrip('/') + ':runQuery', json.dumps({"structuredQuery": query}).encode(),
+                      {'Content-Type': 'application/json'})
+    with urlopen(request, timeout=30) as resp:
+        for row in json.load(resp):
+            if 'document' in row:
+                yield fields(row['document'])
+
+
 def fetch_public():
     flags = ['archived', 'private', 'draft', 'published']
     return collect(documents('promotions', ['pageData', 'slug', *flags]),
-                   documents('photo_sets', ['theme', 'description', *flags]))
+                   public_galleries(['theme', 'description', *flags]))
 
 
 if __name__ == '__main__':

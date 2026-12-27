@@ -1,5 +1,6 @@
+import { saveOrder } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { doc, getDoc, setDoc, collection, addDoc, arrayUnion, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { doc, getDoc, setDoc, runTransaction, collection, arrayUnion, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { invalidateCache } from "../site-cache.js";
 import { CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
@@ -41,6 +42,47 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let selectedFiles = [];
     let previewObjectUrls = [];
+    const paid = document.getElementById('paid-input');
+    const price = document.getElementById('collection-price');
+    const saleOptions = document.getElementById('sale-options');
+    const counts = document.getElementById('access-count');
+    const freeFiles = new Set();
+    let lastSale = null;
+    const tr = value => window.zhLocale?.text(value) || value;
+    let uploading = false;
+    function refreshSale() {
+        saleOptions.hidden = !paid.checked;
+        adultInput.disabled = !paid.checked || paid.disabled;
+        if (!paid.checked) adultInput.checked = false;
+        previewContainer.querySelectorAll('.upload-choice').forEach((label, index) => {
+            label.hidden = !paid.checked;
+            const free = freeFiles.has(selectedFiles[index]);
+            label.querySelector('input').checked = free;
+            label.querySelector('span').textContent = free ? tr('Free') : tr('Locked');
+        });
+        counts.textContent = tr('Free') + ' ' + freeFiles.size + '  /  ' +
+            tr('Locked') + ' ' + (selectedFiles.length - freeFiles.size);
+    }
+    function syncSale(item) {
+        const sale = item?.sale;
+        if ((sale?.id || null) !== lastSale) freeFiles.clear();
+        lastSale = sale?.id || null;
+        if (paid.disabled && !sale) {
+            price.value = '';
+            adultInput.checked = false;
+        }
+        paid.disabled = price.disabled = !!sale;
+        if (sale) {
+            paid.checked = true;
+            price.value = (sale.price / 100).toFixed(2);
+            adultInput.checked = !!sale.adult;
+        }
+        refreshSale();
+    }
+    paid.addEventListener('change', () => {
+        freeFiles.clear();
+        refreshSale();
+    });
 
     const clearThumbnails = () => {
         previewObjectUrls.forEach(url => {
@@ -59,6 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let allThemes = [];
 
     let activeExistingSet = null;
+    refreshSale();
     let autoCarriedModel = null;
     let autoCarriedTheme = null;
     let activeDropdownIndex = -1;
@@ -185,6 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectCategory = (item) => {
         categoryInput.value = item.displayName;
         closeDropdown();
+        syncSale(item);
 
         if (item.isSingleShots) {
             activeExistingSet = null;
@@ -289,6 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
             openDropdown();
             const val = categoryInput.value.trim();
             const matched = existingSetsMap.get(val.toLowerCase());
+            if (!matched) syncSale(null);
             if (matched) {
                 selectCategory(matched);
                 // Keep dropdown open for further typing/viewing
@@ -690,6 +735,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         themeDisplay,
                         modelDisplay,
                         metaLabel,
+                        sale: data.sale,
+                        persisted: true,
                         thumbUrls: data.thumbUrls || {},
                         aspectRatios: data.aspectRatios || {}
                     };
@@ -874,7 +921,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Image Processing (Resize & WebP via Native createImageBitmap / ObjectURL) ---
     let sharedCanvas = null;
 
-    const processImage = async (file) => {
+    const processImage = async (file, locked) => {
         const MAX_DIMENSION = 1920;
         const MAX_THUMB_DIMENSION = 720;
         const MAX_THUMB_DIMENSION_HORIZONTAL = 960;
@@ -926,7 +973,20 @@ document.addEventListener('DOMContentLoaded', () => {
             const fullBlob = await renderToBlob(source, srcWidth, srcHeight, MAX_DIMENSION, 0.85);
             const thumbMaxDim = (srcWidth > srcHeight) ? MAX_THUMB_DIMENSION_HORIZONTAL : MAX_THUMB_DIMENSION;
             const thumbBlob = await renderToBlob(source, srcWidth, srcHeight, thumbMaxDim, 0.80);
-            return { fullBlob, thumbBlob, aspectRatio: ratio, width: srcWidth, height: srcHeight };
+            const view = await renderToBlob(source, srcWidth, srcHeight, 1280, 0.79);
+            let sample = '';
+            {
+                const tiny = document.createElement('canvas');
+                tiny.width = tiny.height = 8;
+                const ctx = tiny.getContext('2d');
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(source, 0, 0, 8, 8);
+                const rgba = ctx.getImageData(0, 0, 8, 8).data;
+                for (let i = 0; i < rgba.length; i++) {
+                    if (i % 4 !== 3) sample += rgba[i].toString(16).padStart(2, '0');
+                }
+            }
+            return { fullBlob, thumbBlob, view, sample, aspectRatio: ratio };
         };
 
         // Strategy 1: Native createImageBitmap (off-main-thread decode, EXIF orientation aware, zero base64 memory overhead)
@@ -970,6 +1030,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Upload UI Interactions ---
 
     const handleFiles = (files) => {
+        if (uploading) return;
         const validFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
 
         if (validFiles.length === 0) {
@@ -988,20 +1049,32 @@ document.addEventListener('DOMContentLoaded', () => {
             previewObjectUrls.push(objUrl);
             const img = document.createElement('img');
             img.src = objUrl;
-            img.style.width = '80px';
-            img.style.height = '80px';
-            img.style.objectFit = 'cover';
-            img.style.borderRadius = '4px';
-            previewContainer.appendChild(img);
+            img.alt = file.name;
+            const tile = document.createElement('figure');
+            tile.className = 'upload-preview';
+            const label = document.createElement('label');
+            label.className = 'upload-choice';
+            const choice = document.createElement('input');
+            choice.type = 'checkbox';
+            choice.setAttribute('aria-label', tr('Show for free') + ' ' + file.name);
+            choice.addEventListener('change', () => {
+                if (choice.checked) freeFiles.add(file);
+                else freeFiles.delete(file);
+                refreshSale();
+            });
+            label.append(choice, document.createElement('span'));
+            tile.append(img, label);
+            previewContainer.appendChild(tile);
         });
 
+        refreshSale();
         uploadBtn.disabled = false;
         statusMsg.innerHTML = '';
     };
 
     dropZone.addEventListener('click', (e) => {
         // Prevent click if clicking on thumbnails
-        if (e.target.tagName !== 'IMG') imageInput.click();
+        if (!uploading && !e.target.closest('.upload-preview, input')) imageInput.click();
     });
 
     imageInput.addEventListener('change', (e) => {
@@ -1021,9 +1094,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Upload Logic ---
     uploadBtn.addEventListener('click', async () => {
-        if (selectedFiles.length === 0) return;
+        if (uploading || selectedFiles.length === 0) return;
 
-        const categoryVal = categoryInput.value.trim() || 'Single Shots';
+        const rawCategory = categoryInput.value.trim();
+        const categoryVal = !rawCategory || rawCategory.toLowerCase() === 'single shots' ? 'Single Shots' : rawCategory;
         let category = categoryVal;
         let stableDocId = null;
         let isNewSet = true;
@@ -1043,6 +1117,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 isNewSet = false;
                 category = targetSet.displayName || targetSet.categoryName;
                 stableDocId = targetSet.id;
+                isNewSet = !targetSet.persisted;
             } else {
                 isNewSet = true;
                 stableDocId = categoryIdMap.get(categoryVal) || (Date.now().toString(36) + Math.random().toString(36).substring(2, 6));
@@ -1056,6 +1131,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const isArchived = archiveInput ? Boolean(archiveInput.checked) : false;
         const date = new Date().toISOString();
 
+        const isPaid = paid.checked;
+        const amount = Math.round(price.valueAsNumber * 100);
+        const invalid = message => { statusMsg.textContent = message; };
+        if (isPaid && (!stableDocId || /^moodboard_images$/i.test(stableDocId)))
+            return invalid(tr('Enter a collection name to sell photos.'));
+        if (isPaid && (!price.checkValidity() || !Number.isSafeInteger(amount) || amount < 1))
+            return invalid(tr('Enter a valid collection price.'));
+        if (isPaid && !targetSet?.sale && freeFiles.size === selectedFiles.length)
+            return invalid(tr('Keep at least one photo locked or turn off paid collection.'));
+        if (targetSet?.sale && (!isPaid || amount !== targetSet.sale.price))
+            return invalid(tr('Select the existing paid collection again.'));
+        const sale = targetSet?.sale || (isPaid ? { id: crypto.randomUUID(), price: amount, currency: 'EUR', adult: isAdult } : null);
+        const group = sale?.id || crypto.randomUUID();
+        const batch = selectedFiles.map(file => ({ file, locked: isPaid && !freeFiles.has(file) }));
+        uploading = true;
+        uploadSection.inert = true;
         uploadBtn.disabled = true;
 
         try {
@@ -1065,17 +1156,32 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!auth.currentUser) {
                 throw new Error("You must be signed in as an administrator to upload images.");
             }
-            const idToken = await auth.currentUser.getIdToken();
-            const authHeaders = {
-                'Authorization': `Bearer ${idToken}`
+            const api = workerUrl + '/collections/v1/';
+            const config = await fetch(api + 'config', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+            if (config?.version !== 'personal-v1') throw new Error(tr('Private storage is unavailable. No files were sent.'));
+            if (isPaid && !isArchived && !targetSet?.isArchived && !config.payments)
+                throw new Error(tr('Checkout is not connected. Save paid photos in the archive for now.'));
+            const verifyTarget = current => {
+                const expected = targetSet?.sale;
+                const actual = current.data()?.sale;
+                if ((isNewSet && current.exists()) || (targetSet?.persisted && !current.exists()) ||
+                    actual?.id !== expected?.id || actual?.price !== expected?.price ||
+                    actual?.currency !== expected?.currency || actual?.adult !== expected?.adult ||
+                    (actual && (actual.currency !== 'EUR' || actual.price !== amount))) {
+                    throw new Error(tr('The collection changed. Reload before uploading.'));
+                }
             };
+            if (stableDocId) {
+                verifyTarget(await getDoc(doc(db, 'photo_sets', stableDocId)));
+            }
 
             // Process and Upload Sequentially
             for (let i = 0; i < selectedFiles.length; i++) {
                 statusMsg.innerHTML = `<span style="color: #60a5fa;">Processing & Uploading ${i + 1} of ${selectedFiles.length}...</span>`;
 
                 // 1. Process Image to Full WebP & Thumbnail WebP
-                const processed = await processImage(selectedFiles[i]);
+                const { file, locked } = batch[i];
+                const processed = await processImage(file, locked);
                 const { fullBlob, thumbBlob, aspectRatio } = processed;
 
                 if (!fullBlob || fullBlob.size === 0) {
@@ -1087,50 +1193,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(`Image ${i + 1} (${selectedFiles[i].name}) failed rendering to canvas (output size ${fullBlob.size} bytes). Upload aborted to prevent blank images.`);
                 }
 
-                // 2. Upload to Cloudflare R2 via Worker
-                const safePrefix = category.replace(/[^a-zA-Z0-9_-]/g, '_');
-                const baseName = `${safePrefix}_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`;
-                const uniqueFileName = `${baseName}.webp`;
-                const uniqueThumbName = `${baseName}_thumb.webp`;
-
-                const formData = new FormData();
-                formData.append('image', fullBlob, uniqueFileName);
-
-                const uploadRes = await fetch(workerUrl, {
-                    method: 'POST',
-                    headers: authHeaders,
-                    body: formData
+                // Never send a master to the legacy upload endpoint.
+                const singleRef = stableDocId ? null : doc(collection(db, 'single_shots'));
+                const form = new FormData();
+                form.append('master', fullBlob, 'master.webp');
+                form.append('view', processed.view, 'view.webp');
+                form.append('thumb', thumbBlob, 'thumb.webp');
+                form.set('visibility', locked ? 'paid' : 'free');
+                form.set('group', group);
+                form.set('adult', String(locked && isAdult));
+                form.set('setId', stableDocId || singleRef.id);
+                form.set('single', String(!!singleRef));
+                form.set('sample', processed.sample);
+                form.set('ratio', String(aspectRatio));
+                const response = await fetch(api + 'upload', {
+                    method: 'POST', body: form, redirect: 'error',
+                    headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }
                 });
-
-                const uploadResult = await uploadRes.json();
-
-                if (!uploadRes.ok || !uploadResult.success) {
-                    throw new Error(uploadResult.error || `Failed to upload image ${i + 1}`);
-                }
-
-                const fullUrl = uploadResult.data.url;
-                let thumbUrl = fullUrl;
-
-                // Upload lightweight grid thumbnail (960px horizontal, 720px vertical)
-                if (thumbBlob && thumbBlob.size > 0) {
-                    try {
-                        const thumbFormData = new FormData();
-                        thumbFormData.append('image', thumbBlob, uniqueThumbName);
-                        const thumbRes = await fetch(workerUrl, {
-                            method: 'POST',
-                            headers: authHeaders,
-                            body: thumbFormData
-                        });
-                        const thumbResult = await thumbRes.json();
-                        if (thumbRes.ok && thumbResult.success && thumbResult.data && thumbResult.data.url) {
-                            thumbUrl = thumbResult.data.url;
-                        }
-                    } catch (thumbErr) {
-                        console.warn("Thumbnail upload warning (falling back to full URL):", thumbErr);
-                    }
-                }
-
-                uploadedItems.push({ url: fullUrl, thumbUrl, aspectRatio });
+                if (!response.ok) throw new Error(tr('Private upload failed.'));
+                const { url, thumbUrl } = await response.json();
+                const expected = api + (locked ? 'paid/' : 'free/') + group + '/';
+                if (!url?.startsWith(expected) || thumbUrl !== url.replace(/\.webp$/, '_thumb.webp'))
+                    throw new Error(tr('Invalid preview address.'));
+                uploadedItems.push({ url, thumbUrl, aspectRatio, locked, singleRef });
 
                 // Small yield to let browser run GC and event loop
                 await new Promise(r => setTimeout(r, 40));
@@ -1142,10 +1227,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // 3. Save to Firestore
             if (category === 'Single Shots') {
-                const singleShotsRef = collection(db, 'single_shots');
                 for (let j = 0; j < uploadedItems.length; j++) {
                     statusMsg.innerHTML = `<span style="color: #60a5fa;">Saving reference ${j + 1} of ${uploadedItems.length} to database...</span>`;
-                    await addDoc(singleShotsRef, {
+                    await setDoc(uploadedItems[j].singleRef, {
                         url: uploadedItems[j].url,
                         thumbUrl: uploadedItems[j].thumbUrl,
                         aspectRatio: uploadedItems[j].aspectRatio,
@@ -1164,9 +1248,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (orderSnap && orderSnap.exists()) {
                         const currentOrder = Array.isArray(orderSnap.data().order) ? orderSnap.data().order : [];
                         const newOrder = [...uploadedUrls, ...currentOrder.filter(u => !uploadedUrls.includes(u))];
-                        await setDoc(orderRef, { order: newOrder }, { merge: true });
+                        await saveOrder({ order: newOrder });
                     } else {
-                        await setDoc(orderRef, { order: uploadedUrls }, { merge: true });
+                        await saveOrder({ order: uploadedUrls });
                     }
                 } catch (orderErr) {
                     console.warn("Could not update single_shots_order on upload:", orderErr);
@@ -1188,19 +1272,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 // image is placed at index 0 (the top of the gallery), followed by subsequent images.
                 const reversedBatch = [...uploadedUrls].reverse();
 
-                // Preserve existing thumbnails & aspect ratios for append uploads
-                const existingThumbs = (targetSet && targetSet.thumbUrls && typeof targetSet.thumbUrls === 'object') ? targetSet.thumbUrls : {};
-                const existingRatios = (targetSet && targetSet.aspectRatios && typeof targetSet.aspectRatios === 'object') ? targetSet.aspectRatios : {};
-                const mergedThumbMap = { ...existingThumbs, ...thumbMap };
-                const mergedRatioMap = { ...existingRatios, ...ratioMap };
-
                 // 1. Save base photoshoot metadata
                 const baseData = {
                     categoryName: category,
                     uploadedAt: date,
                     uploadedBy: auth.currentUser.uid,
-                    thumbUrls: mergedThumbMap,
-                    aspectRatios: mergedRatioMap
+                    thumbUrls: thumbMap,
+                    aspectRatios: ratioMap
                 };
 
                 // Model resolution: carry over / preserve
@@ -1225,15 +1303,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     baseData.theme = finalTheme;
                 }
 
-                if (isAdult) {
-                    baseData.isAdult = true;
-                }
+                if (sale) baseData.sale = sale;
 
                 if (isNewSet) {
                     baseData.date = date;
-                    if (isArchived) {
-                        baseData.archived = true;
-                    }
+                    baseData.archived = isArchived;
                     if (description) {
                         baseData.description = description;
                     }
@@ -1241,27 +1315,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 // IMPORTANT: For existing sets (isNewSet === false), baseData.description is NEVER set!
                 // This ensures Description & Credits are never updated or overwritten for existing collections!
 
-                await setDoc(photoSetRef, baseData, { merge: true });
-
-                // 2. Append URLs in safe chunks of 20 to prevent Firestore batch or field transform limits
-                const CHUNK_SIZE = 20;
-                const totalChunks = Math.ceil(reversedBatch.length / CHUNK_SIZE);
-                for (let c = 0; c < totalChunks; c++) {
-                    const chunk = reversedBatch.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
-                    statusMsg.innerHTML = `<span style="color: #60a5fa;">Saving batch ${c + 1} of ${totalChunks} to database...</span>`;
-                    const chunkUpdate = {
-                        urls: arrayUnion(...chunk),
-                        thumbUrls: mergedThumbMap,
-                        aspectRatios: mergedRatioMap
-                    };
-                    if (isAdult) {
-                        chunkUpdate.adultUrls = arrayUnion(...chunk);
-                    }
-                    if (isArchived && !isNewSet) {
-                        chunkUpdate.archivedUrls = arrayUnion(...chunk);
-                    }
-                    await setDoc(photoSetRef, chunkUpdate, { merge: true });
-                }
+                // Commit the ACL, preview maps and photos together. Never replace
+                // another upload's sale ID or leave a partially priced gallery.
+                baseData.urls = arrayUnion(...reversedBatch);
+                const adultUrls = uploadedItems.filter(i => isAdult && i.locked).map(i => i.url);
+                if (adultUrls.length) baseData.adultUrls = arrayUnion(...adultUrls);
+                if (isArchived && !isNewSet) baseData.archivedUrls = arrayUnion(...reversedBatch);
+                await runTransaction(db, async tx => {
+                    verifyTarget(await tx.get(photoSetRef));
+                    tx.set(photoSetRef, baseData, { merge: true });
+                });
             }
 
             // 4. Update metadata tags
@@ -1278,7 +1341,13 @@ document.addEventListener('DOMContentLoaded', () => {
             // Reset form
             setTimeout(() => {
                 selectedFiles = [];
+                freeFiles.clear();
+                imageInput.value = '';
+                paid.checked = false;
+                price.value = '';
                 clearThumbnails();
+                syncSale(null);
+                uploading = uploadSection.inert = false;
                 dropZone.querySelector('p').style.display = 'block';
                 uploadBtn.disabled = true;
                 uploadBtn.innerText = 'Upload Photo';
@@ -1306,7 +1375,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error("Upload error:", error);
-            statusMsg.innerHTML = `<span class="error">Error: ${error.message}</span>`;
+            statusMsg.textContent = error.message;
+            uploading = uploadSection.inert = false;
             uploadBtn.disabled = false;
             uploadBtn.innerText = 'Retry Upload';
         }
