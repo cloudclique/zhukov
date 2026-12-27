@@ -41,8 +41,14 @@
     }
     if (!explicit && /^https?:$/.test(location.protocol)) {
         // English source pages can adopt their canonical URL without another fetch.
-        if (code === 'en') history.replaceState(history.state, '', currentUrl(code));
-        else location.replace(currentUrl(code));
+        if (code === 'en') {
+            history.replaceState(history.state, '', currentUrl(code));
+            // An unprefixed link must resolve its language before fetching fonts.
+            const sheet = document.createElement('link');
+            sheet.rel = 'stylesheet';
+            sheet.href = '/assets/fonts/latin.css?v=1';
+            document.head.append(sheet);
+        } else location.replace(currentUrl(code));
     }
     const messages = JSON.parse(document.getElementById('locale-messages')?.textContent || '{}');
     const text = value => Object.hasOwn(messages, value) ? messages[value] : value;

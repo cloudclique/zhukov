@@ -18,6 +18,8 @@ OUT = ROOT / '_site'
 WORK = ROOT / '.locale-work'
 LOCALES = {'en': 'en', 'de': 'de', 'ru': 'ru', 'ua': 'uk', 'cn': 'zh-Hans', 'jp': 'ja',
            'ko': 'ko', 'vi': 'vi', 'th': 'th', 'pt': 'pt', 'es': 'es', 'fr': 'fr', 'it': 'it'}
+FONT_PACKS = {'ru': 'cyr', 'ua': 'cyr', 'vi': 'vi', 'th': 'th', 'jp': 'jp', 'ko': 'ko', 'cn': 'cn'}
+FONT_FALLBACK = '<noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>'
 PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'photoshoots/index.html',
          'photoshoots/archived.html', 'photoshoots/gallery.html', 'upload/index.html',
          'promotion/index.html', 'moodboard/index.html', 'mood-dash/index.html', 'mood-dash.html']
@@ -171,6 +173,10 @@ def output(pages, catalogs, public, generated, version):
         for name in PAGES:
             result = pages[name].localized(code, table)
             if name != 'mood-dash.html':
+                # The browser sees exactly one language's font declarations.
+                assert result.count(FONT_FALLBACK) == 1, name
+                pack = FONT_PACKS.get(code, 'latin')
+                result = result.replace(FONT_FALLBACK, f'<link rel="stylesheet" href="/assets/fonts/{pack}.css?v=1">')
                 group = 'promotions' if name.startswith('promotion/') else 'galleries' if name.startswith('photoshoots/') else ''
                 published = {key: table.get(key, key) for key in public.get(group, []) if table.get(key, key) != key}
                 ui = {key: table[key] for key in sorted(messages[name]) if key in table and key != table[key]}

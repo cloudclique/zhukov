@@ -4,6 +4,7 @@ on:
     branches: [main]
   schedule:
     - cron: '3,13,23,33,43,53 * * * *'
+    - cron: '27 9 * * 2'
   workflow_dispatch:
 
 permissions:
@@ -15,8 +16,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Renew this schedule each Tuesday and on a manual run. Keep the write
+  # token out of the build, checkout, translation and deployment jobs.
+  renew:
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 9 * * 2' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Renew the Pages translation schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml"
+          gh api --method PUT "$workflow/enable"
+          test "$(gh api "$workflow" --jq .state)" = active
+
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.schedule != '27 9 * * 2'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:

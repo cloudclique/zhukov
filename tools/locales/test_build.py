@@ -8,6 +8,24 @@ from content import collect
 
 
 class BuildTests(unittest.TestCase):
+    def test_font_isolation(self):
+        packs = {'ru': 'cyr', 'ua': 'cyr', 'cn': 'cn', 'jp': 'jp', 'ko': 'ko', 'th': 'th', 'vi': 'vi'}
+        for code in LOCALES:
+            pack = packs.get(code, 'latin')
+            for name in PAGES:
+                if name == 'mood-dash.html':
+                    continue
+                page = (OUT / code / name).read_text('utf8')
+                self.assertNotIn('fonts.googleapis.com', page)
+                self.assertNotIn('fonts.gstatic.com', page)
+                self.assertEqual(re.findall(r'href="/assets/fonts/([a-z]+)\.css', page), [pack])
+            css = (OUT / 'assets/fonts' / (pack + '.css')).read_text('utf8')
+            files = re.findall(r"url\('([^']+)'\)", css)
+            self.assertGreaterEqual(len(files), 2)
+            for file in files:
+                self.assertTrue(file.startswith(pack + '-'), file)
+                self.assertEqual((OUT / 'assets/fonts' / file).read_bytes()[:4], b'wOF2')
+
     def test_routes(self):
         for code, tag in LOCALES.items():
             for name in PAGES:

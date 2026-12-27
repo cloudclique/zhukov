@@ -1,9 +1,9 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v98';
+const CACHE_NAME_STATIC = 'zhukov-static-v99';
 const CACHE_NAME_IMAGES = 'zhukov-images-v1';
 const CORE_ASSETS = [
-    '/', '/styles.css?v=74', '/language.css?v=1', '/site-components.js?v=48', '/script.js?v=76',
+    '/', '/styles.css?v=75', '/language.css?v=2', '/site-components.js?v=49', '/script.js?v=76',
     '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
@@ -24,7 +24,7 @@ const PAGE_ASSETS = {
     '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
     '/promotion/': ['/promotion/promotion.css?v=3.0', '/promotion/promotion.js?v=3.2'],
     '/upload/': ['/upload/upload.css?v=26', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
-    '/moodboard/': ['/moodboard/moodboard.css?v=61', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
+    '/moodboard/': ['/moodboard/moodboard.css?v=62', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
     '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=4']
 };
 
@@ -130,12 +130,11 @@ self.addEventListener('fetch', event => {
 
     if (local && (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/'))) {
         event.respondWith(fetchPage(event, url));
-    } else if (local && (url.searchParams.has('v') || url.pathname.startsWith('/_images/'))) {
+    } else if (local && (url.searchParams.has('v') || url.pathname.startsWith('/_images/') || url.pathname.startsWith('/assets/fonts/'))) {
         event.respondWith(cacheFirst(event, CACHE_NAME_STATIC));
     } else if (request.destination === 'image' || /\.(jpg|jpeg|png|webp|gif|svg|avif)$/i.test(url.pathname)) {
         event.respondWith(cacheFirst(event, CACHE_NAME_IMAGES));
-    } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com' ||
-        (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/'))) {
+    } else if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
         event.respondWith(cacheFirst(event, CACHE_NAME_STATIC));
     } else if (local) {
         event.respondWith(staticAsset(event));
