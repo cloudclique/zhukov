@@ -4,6 +4,7 @@ import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRe
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { getRatio, setRatio } from "./image-ratios.js";
+import { setupCollection } from "./collection.js";
 import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
@@ -27,12 +28,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sortOrderBtn = document.getElementById('sort-order-btn');
     const categoriesContainer = document.getElementById('categories-container');
     const flowContainer = document.getElementById('flow-container');
-    const viewFlowBtn = document.getElementById('view-flow-btn');
-    const viewSetsBtn = document.getElementById('view-sets-btn');
     const noResults = document.getElementById('no-results');
 
     // View state: 'flow' is default
-    let currentView = localStorage.getItem('zhukov_photoshoots_view') || 'flow';
+    let currentView;
 
     const lightbox = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
@@ -448,6 +447,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     theme: 'Mixed',
                     date: latestSingleDate,
                     urls: singleUrls,
+                    photoThemes: Object.fromEntries(singleItems.map(item => [item.url, item.theme || ''])),
                     thumbUrls: singleThumbUrls,
                     archivedUrls: Array.from(archivedSingleUrls).sort()
                 });
@@ -517,11 +517,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             sortCategoryArray(loadedCategories);
 
             // Check if DOM already has real rendered photos matching this data
-            const hasRenderedContent = (currentView === 'flow')
-                ? (flowContainer && flowContainer.querySelector('.masonry-item:not(.skeleton) img.masonry-img'))
-                : (categoriesContainer && categoriesContainer.querySelector('.category-row:not(.skeleton-row) img.row-img'));
-
-            const changed = !hasRenderedContent || !isDataEqual(categoriesData, loadedCategories);
+            const changed = !hasRenderedContent() || !isDataEqual(categoriesData, loadedCategories);
             setCachedData(cacheKey, loadedCategories);
             if (changed) {
                 categoriesData = loadedCategories;
@@ -791,12 +787,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     // --- Cold Load Skeleton Helper ---
+    const hasRenderedContent = () => {
+        if (currentView === 'polaroids') return document.querySelector('#polaroid-grid .print-stack');
+        if (currentView === 'flow') return flowContainer?.querySelector('.masonry-item:not(.skeleton) img.masonry-img');
+        return categoriesContainer?.querySelector('.category-row:not(.skeleton-row) img.row-img');
+    };
+
     const showSkeletonLoading = () => {
-        // Guard: If there is already rendered content in the container, NEVER wipe it out to show skeletons
-        const hasExistingContent = (currentView === 'flow')
-            ? (flowContainer && flowContainer.querySelector('.masonry-item:not(.skeleton) img.masonry-img'))
-            : (categoriesContainer && categoriesContainer.querySelector('.category-row:not(.skeleton-row) img.row-img'));
-        if (hasExistingContent) return;
+        if (hasRenderedContent()) return;
 
         noResults.style.display = 'none';
         if (currentView === 'flow') {
@@ -1050,20 +1048,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    const renderFlowView = () => {
+    const renderFlowView = (sets) => {
         categoriesContainer.style.display = 'none';
         if (flowContainer) {
             flowContainer.style.display = 'block';
         }
         noResults.style.display = 'none';
 
-        if (categoriesData.length === 0) {
+        if (sets.length === 0) {
             if (flowContainer) flowContainer.innerHTML = '';
             noResults.style.display = 'block';
             return;
         }
-
-        sortCategories();
 
         if (!flowViewportObserver) {
             flowViewportObserver = new IntersectionObserver((entries, observer) => {
@@ -1089,7 +1085,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Collect up to FLOW_VIEW_IMAGES_PER_SET images per photoshoot set
         const flowItems = [];
-        categoriesData.forEach(cat => {
+        sets.forEach(cat => {
             const limit = typeof FLOW_VIEW_IMAGES_PER_SET === 'number' && FLOW_VIEW_IMAGES_PER_SET > 0 ? FLOW_VIEW_IMAGES_PER_SET : 5;
             const urls = (cat.urls || []).slice(0, limit);
             urls.forEach(url => {
@@ -1343,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const meta = document.createElement('div');
         meta.className = 'category-meta';
         const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-        meta.innerText = `${cat.modelName} | ${window.zhLocale.copy(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
+        meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
 
         infoDiv.appendChild(title);
         infoDiv.appendChild(meta);
@@ -1627,7 +1623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const meta = rowDiv.querySelector('.category-meta');
         if (meta) {
             const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-            meta.innerText = `${cat.modelName} | ${window.zhLocale.copy(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
+            meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
         }
 
         // 2. Reconcile View Set button count & link
@@ -1768,18 +1764,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    const renderSetsView = () => {
+    const renderSetsView = (sets) => {
         if (flowContainer) flowContainer.style.display = 'none';
         categoriesContainer.style.display = 'block';
         noResults.style.display = 'none';
 
-        if (categoriesData.length === 0) {
+        if (sets.length === 0) {
             categoriesContainer.innerHTML = '';
             noResults.style.display = 'block';
             return;
         }
-
-        sortCategories();
 
         if (!photoshootsViewportObserver) {
             photoshootsViewportObserver = new IntersectionObserver((entries, observer) => {
@@ -1821,7 +1815,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         // 3. Reconcile rows: reuse existing rows to preserve image DOM nodes and scroll state!
-        categoriesData.forEach((cat, catIdx) => {
+        sets.forEach((cat, catIdx) => {
             if (existingRows.has(cat.categoryId)) {
                 const existingRow = existingRows.get(cat.categoryId);
                 existingRows.delete(cat.categoryId);
@@ -1838,46 +1832,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     // --- Master Render Function ---
+    const catalogView = setupCollection({
+        storageKey: 'zhukov_photoshoots_view',
+        archived: false,
+        getThumbnailUrl,
+        openLightbox,
+        onChange(mode) {
+            currentView = mode;
+            renderCurrentView();
+            requestSwitcherUpdate();
+        }
+    });
+    currentView = catalogView.mode;
+
     const renderCurrentView = () => {
+        sortCategories();
+        const sets = catalogView.visible(categoriesData);
+        catalogView.render(sets);
         if (currentView === 'flow') {
-            renderFlowView();
+            renderFlowView(sets);
+        } else if (currentView === 'sets') {
+            renderSetsView(sets);
         } else {
-            renderSetsView();
+            flowContainer.style.display = 'none';
+            categoriesContainer.style.display = 'none';
+            noResults.style.display = sets.length ? 'none' : 'block';
         }
     };
 
-    // --- View Mode Switcher ---
-    const setViewMode = (mode) => {
-        currentView = mode;
-        localStorage.setItem('zhukov_photoshoots_view', mode);
-
-        if (viewFlowBtn && viewSetsBtn) {
-            if (mode === 'flow') {
-                viewFlowBtn.classList.add('active');
-                viewSetsBtn.classList.remove('active');
-            } else {
-                viewSetsBtn.classList.add('active');
-                viewFlowBtn.classList.remove('active');
-            }
-        }
-
-        renderCurrentView();
-        requestSwitcherUpdate();
-    };
-
-    if (viewFlowBtn) {
-        viewFlowBtn.addEventListener('click', () => {
-            if (currentView !== 'flow') setViewMode('flow');
-        });
-    }
-
-    if (viewSetsBtn) {
-        viewSetsBtn.addEventListener('click', () => {
-            if (currentView !== 'sets') setViewMode('sets');
-        });
-    }
-
-    // Admin Archived Toggle Listener
     if (adminArchivedToggleBtn) {
         adminArchivedToggleBtn.addEventListener('click', () => {
             if (!isAdmin) return;
@@ -1889,18 +1871,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Initialize switcher buttons state
-    if (viewFlowBtn && viewSetsBtn) {
-        if (currentView === 'flow') {
-            viewFlowBtn.classList.add('active');
-            viewSetsBtn.classList.remove('active');
-        } else {
-            viewSetsBtn.classList.add('active');
-            viewFlowBtn.classList.remove('active');
-        }
-    }
-
-    // --- Floating View Switcher on Desktop/Mid when Hidden Behind Header ---
     const viewSwitcher = document.getElementById('photoshoots-view-switcher');
     let viewSwitcherSlot = document.getElementById('photoshoots-view-switcher-slot');
     const headerSlot = document.getElementById('site-header-slot');

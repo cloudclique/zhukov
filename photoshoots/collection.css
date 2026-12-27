@@ -1,0 +1,190 @@
+/* Shared catalog controls */
+.sort-bar, .sort-group, .category-header { flex-wrap: wrap; }
+.sort-bar { gap: .75rem; }
+.sort-controls-right, .sort-group, .sort-select, .sort-btn,
+.category-info, .category-actions {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.category-info { flex: 1 1 14rem; }
+.category-actions { flex-wrap: wrap; }
+.category-title a { max-width: 100%; }
+.category-actions > * {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    flex-shrink: 0;
+}
+.theme-field {
+    position: relative;
+    display: inline-flex;
+    gap: .55rem;
+    align-items: center;
+    max-width: min(100%, 22rem);
+    box-sizing: border-box;
+}
+.theme-field svg { flex: none; }
+.theme-field:focus-within { outline: 2px solid #111; outline-offset: 2px; }
+#theme-filter {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+@media (max-width: 768px) {
+    html { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+    .sort-controls-right { flex: auto; }
+    .sort-select, .sort-btn { min-height: 38px; letter-spacing: .04em; }
+    .photoshoots-view-switcher {
+        --switch-start: calc(max(14px, env(safe-area-inset-left, 0px)) + 80px);
+        box-sizing: border-box;
+    }
+    .view-switch-btn {
+        min-height: 32px;
+        padding: 6px clamp(5px, 1.8vw, 14px) !important;
+        letter-spacing: .035em !important;
+    }
+}
+@media (max-width: 520px) {
+    .theme-field, .sort-group { flex: 1 1 100%; }
+    .sort-group > :is(select, button) { flex: auto; }
+    .view-switch-btn .view-icon { display: none; }
+    .view-switch-btn {
+        text-transform: none;
+        font-size: .75rem !important;
+        letter-spacing: normal !important;
+    }
+    .photoshoots-view-switcher { gap: 1px !important; padding: 4px !important; }
+}
+@media (max-width: 369px) {
+    .view-switch-btn { flex: 1 1 auto; font-size: .68rem !important; padding-inline: 4px !important; }
+    .view-switch-btn span { overflow-wrap: normal; }
+}
+
+/* Instant prints. Keep the rear photograph clear of neighbouring cards. */
+#polaroid-grid:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    gap: clamp(42px, 6vw, 100px) 5vw;
+    padding: clamp(36px, 5vw, 90px) 6vw calc(100px + env(safe-area-inset-bottom, 0px));
+    background: #f7f6f3;
+    color: #141414;
+    font-family: 'Inter', sans-serif;
+    overflow-wrap: anywhere;
+}
+#polaroid-grid button {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+#polaroid-grid :focus-visible { outline: 2px solid #a32126; outline-offset: 5px; }
+.print-stack, .print-pile { position: relative; display: block; width: 100%; text-align: left; }
+.print-paper {
+    display: block;
+    padding: 5%;
+    background: white;
+    box-shadow: 0 1px 3px #24190624, 0 6px 18px #24190613;
+    transition: transform .32s ease;
+}
+.print-back {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    aspect-ratio: 4 / 5;
+    transform: translate(2%, -3%) rotate(5deg);
+    background-color: #fffefa;
+}
+.print-front { position: relative; transform: rotate(-1.5deg); }
+.print-stack:nth-of-type(even) .print-front { transform: rotate(1.5deg); }
+.print-stack:nth-of-type(even) .print-back { transform: translate(-2%, -3%) rotate(-5deg); }
+.print-image {
+    width: 100%;
+    display: block;
+    aspect-ratio: 4 / 5;
+    background-color: #ecebe8;
+    object-fit: cover;
+    object-position: center 35%;
+}
+.print-caption {
+    display: block;
+    font: 400 clamp(1.15rem, 2.2vw, 2.7rem)/1.13 'Instrument Serif', Georgia, serif;
+    margin: .45em 0 .25em;
+}
+.print-foot, .print-number {
+    font-size: clamp(.62rem, .78vw, .75rem);
+    font-weight: 500;
+    letter-spacing: .045em;
+    color: #575757;
+}
+.print-foot { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.print-plus {
+    font: 300 1.4rem/1 'Inter', sans-serif;
+    transition: transform .24s;
+    color: #141414;
+}
+.print-stack[aria-expanded=true] .print-plus { transform: rotate(45deg); }
+.print-stack[aria-expanded=true] .print-front { transform: translateY(-4%); }
+@media (hover: hover) {
+    .print-stack:hover .print-front { transform: translateY(-4%); }
+    .print-tile:hover .print-image { opacity: .9; }
+}
+
+/* Lay the preview's children directly into the stack grid in reading order. */
+.print-preview { display: contents; }
+.print-stack { scroll-margin-top: 110px; }
+#polaroid-grid .print-tile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    background: #fff;
+    padding: 5%;
+    box-shadow: 0 2px 6px #24190618;
+    text-align: right;
+    transform-origin: left top;
+    animation: unfold-print .32s ease-out calc(var(--order) * 55ms) backwards;
+}
+.print-number { padding-top: .5em; }
+#polaroid-grid .print-all {
+    aspect-ratio: 4 / 5.4;
+    width: 100%;
+    align-self: start;
+    box-sizing: border-box;
+    background: #171717;
+    color: white;
+    justify-items: start;
+    align-content: space-between;
+    padding: 10%;
+    font-size: clamp(.82rem, 1.2vw, 1.35rem);
+    text-decoration: none;
+    text-align: left;
+}
+.print-arrow { justify-self: end; font: 300 clamp(2rem, 3vw, 4rem)/1 sans-serif; }
+@keyframes unfold-print {
+    from { opacity: 0; transform: perspective(600px) rotateY(-55deg) rotate(-4deg); }
+    to { opacity: 1; transform: none; }
+}
+@media (max-width: 1000px) {
+    #polaroid-grid:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    #polaroid-grid:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #polaroid-grid:not([hidden]) { column-gap: 7vw; }
+    .print-stack { scroll-margin-top: 75px; }
+    .category-actions > * { min-height: 34px; }
+    .print-foot { letter-spacing: normal; gap: .15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #polaroid-grid .print-tile { animation: none; }
+    .print-paper, .print-plus { transition: none; }
+}

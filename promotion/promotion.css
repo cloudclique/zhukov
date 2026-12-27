@@ -4459,3 +4459,20 @@ body.is-builder-active .pub-hero-item-wrapper:hover .hero-item-del-btn {
 
 
 
+
+@media (max-width: 768px) {
+    .pub-title, .pub-accordion { overflow-wrap: anywhere; }
+    .pub-title.level-h1 { font-size: clamp(1.9rem, 9.5vw, 2.4rem); }
+    .pub-accordion { padding-inline: 1rem; box-sizing: border-box; }
+    .pub-accordion-header { gap: .75rem; padding-right: .5rem; box-sizing: border-box; }
+    .pub-accordion-icon { flex: none; }
+    .pub-accordion-item.is-open .pub-accordion-content { max-height: none; }
+    .pub-hero-title-word {
+        max-width: 100%;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+    :is(:lang(zh), :lang(ja), :lang(ko), :lang(th)) .pub-hero-title-word { line-height: 1.24; }
+}

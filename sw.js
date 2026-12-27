@@ -1,9 +1,9 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v100';
+const CACHE_NAME_STATIC = 'zhukov-static-v101';
 const CACHE_NAME_IMAGES = 'zhukov-images-v1';
 const CORE_ASSETS = [
-    '/', '/styles.css?v=75', '/language.css?v=2', '/site-components.js?v=49', '/script.js?v=76',
+    '/', '/styles.css?v=75', '/language.css?v=3', '/site-components.js?v=49', '/script.js?v=76',
     '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
@@ -12,20 +12,20 @@ const PHOTO_ASSETS = [
     '/photoshoots/delete-set-helper.js', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
-    '/photoshoots/': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/script.js?v=60', ...PHOTO_ASSETS],
+    '/photoshoots/': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/collection.css?v=1', '/photoshoots/collection.js', '/photoshoots/script.js?v=61', ...PHOTO_ASSETS],
     '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=47', ...PHOTO_ASSETS],
-    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/archived.js?v=58', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=54', '/photoshoots/collection.css?v=1', '/photoshoots/collection.js', '/photoshoots/archived.js?v=59', ...PHOTO_ASSETS],
     '/about/': [
-        '/about/about.css?v=74', '/about/about.js?v=75',
+        '/about/about.css?v=75', '/about/about.js?v=75',
         '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',
         '/_images/location_waterfall.jpg', '/_images/location_interior.jpg', '/_images/location_studio.jpg',
         '/_images/moodboard_preview.jpg', '/_images/editing_preview.jpg'
     ],
     '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
-    '/promotion/': ['/promotion/promotion.css?v=3.0', '/promotion/promotion.js?v=3.2'],
-    '/upload/': ['/upload/upload.css?v=26', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
-    '/moodboard/': ['/moodboard/moodboard.css?v=62', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
-    '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=4']
+    '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.js?v=3.2'],
+    '/upload/': ['/upload/upload.css?v=27', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
+    '/moodboard/': ['/moodboard/moodboard.css?v=63', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
+    '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.js?v=4']
 };
 
 const pagePath = url => url.pathname.replace(/\/index\.html$/, '/');

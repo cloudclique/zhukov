@@ -47,6 +47,24 @@ class BuildTests(unittest.TestCase):
         for private in ('.github', '.git', '.locale-work', 'tools', 'studio.things'):
             self.assertFalse((OUT / private).exists())
 
+    def test_catalog_controls(self):
+        for code in LOCALES:
+            for name in ('photoshoots/index.html', 'photoshoots/archived.html'):
+                with self.subTest(language=code, page=name):
+                    page = (OUT / code / name).read_text('utf8')
+                    self.assertEqual(re.findall(r'data-view="(.*?)"', page), ['flow', 'sets', 'polaroids'])
+                    self.assertEqual(page.count('id="theme-filter"'), 1)
+                    self.assertIn('id="polaroid-grid" translate="no" hidden', page)
+                    self.assertIn('/photoshoots/collection.css', page)
+                    if code != 'en':
+                        self.assertNotIn('aria-label="Filter by theme"', page)
+                        self.assertNotIn('>All themes</option>', page)
+                        messages = json.loads(re.search(
+                            r'<script id="locale-messages" type="application/json">(.*?)</script>', page, re.S)[1])
+                        for key in ('View all', 'Close preview', 'No theme', 'Photographs'):
+                            self.assertTrue(messages.get(key), key)
+        self.assertTrue((OUT / 'photoshoots/collection.js').is_file())
+
     def test_copy_edits(self):
         template = ('<html lang="en"><a href="/about/">Book &amp; visit</a>'
                     '<div translate="no"><div>Model</div></div><script>foo("Code")</script>'

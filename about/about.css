@@ -1862,3 +1862,16 @@
 /* ==========================================================================
    ABOUT ME — DARK MODE HARMONIZATION
    ========================================================================== */
+@media (max-width: 420px) {
+    .mobile-swipe-controls { padding-inline: .5rem; gap: .35rem; }
+    .mobile-swipe-btn {
+        min-width: 0;
+        padding-inline: .5rem;
+        text-transform: none;
+        letter-spacing: normal;
+        overflow-wrap: anywhere;
+        justify-content: center;
+        min-height: 36px;
+    }
+    .mobile-swipe-pagination { flex: none; }
+}

@@ -134,6 +134,8 @@ JS_TEXT = re.compile(
 
 def script_source(name):
     files = re.findall(r'<script[^>]+src="/([^"?]+\.js)', read(name))
+    if name in ('photoshoots/index.html', 'photoshoots/archived.html'):
+        files.append('photoshoots/collection.js')
     source = html.unescape('\n'.join(read(f) for f in files))
     return source
 

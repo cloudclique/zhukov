@@ -5,6 +5,7 @@ import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { deletePhotoshootSet } from "./delete-set-helper.js";
 import { getRatio, setRatio } from "./image-ratios.js";
+import { setupCollection } from "./collection.js";
 import { createMasonry } from "./masonry.js";
 
 // --- CONFIGURATION ---
@@ -25,14 +26,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const sortOrderBtn        = document.getElementById('sort-order-btn');
     const categoriesContainer = document.getElementById('categories-container');
     const flowContainer       = document.getElementById('flow-container');
-    const viewFlowBtn         = document.getElementById('view-flow-btn');
-    const viewSetsBtn         = document.getElementById('view-sets-btn');
     const archivedEmpty       = document.getElementById('archived-empty');
     const accessDenied        = document.getElementById('access-denied');
     const loadingMsg          = document.getElementById('loading-msg');
 
     // View state: 'flow' is default
-    let currentView = localStorage.getItem('zhukov_archived_view') || 'flow';
+    let currentView;
 
     // Lightbox UI
     const lightbox        = document.getElementById('lightbox');
@@ -57,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (categoriesContainer) categoriesContainer.style.display = 'none';
         if (flowContainer) flowContainer.style.display = 'none';
         if (archivedEmpty) archivedEmpty.style.display = 'none';
+        document.getElementById('polaroid-grid').hidden = true;
 
         if (state === 'loading') {
             if (loadingMsg) {
@@ -475,6 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     categoriesData = categoriesData.filter(c => c.categoryId !== categoryId);
                     setCachedData('archived_photo_sets', categoriesData);
                     if (categoriesData.length === 0) showViewState('empty');
+                    else renderCurrentView();
                 }, 350);
             }
         } catch (error) {
@@ -517,6 +518,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     categoriesData = categoriesData.filter(c => c.categoryId !== categoryId);
                     setCachedData('archived_photo_sets', categoriesData);
                     if (categoriesData.length === 0) showViewState('empty');
+                    else renderCurrentView();
                 }, 350);
             }
         } catch (error) {
@@ -610,7 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let flowViewportObserver = null;
 
-    const renderFlowView = () => {
+    const renderFlowView = (sets) => {
         if (archivedViewportObserver) {
             archivedViewportObserver.disconnect();
         }
@@ -623,12 +625,10 @@ document.addEventListener('DOMContentLoaded', () => {
             flowContainer.innerHTML = '';
         }
 
-        if (categoriesData.length === 0) {
+        if (sets.length === 0) {
             showViewState('empty');
             return;
         }
-
-        sortCategories();
 
         flowViewportObserver = new IntersectionObserver((entries, observer) => {
             entries.forEach(entry => {
@@ -651,7 +651,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const flowItems = [];
-        categoriesData.forEach(cat => {
+        sets.forEach(cat => {
             const limit = typeof FLOW_VIEW_IMAGES_PER_SET === 'number' && FLOW_VIEW_IMAGES_PER_SET > 0 ? FLOW_VIEW_IMAGES_PER_SET : 9;
             const urls = (cat.urls || []).slice(0, limit);
             urls.forEach(url => {
@@ -788,7 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================================================
     let archivedViewportObserver = null;
 
-    const renderSetsView = () => {
+    const renderSetsView = (sets) => {
         if (flowViewportObserver) {
             flowViewportObserver.disconnect();
         }
@@ -824,14 +824,12 @@ document.addEventListener('DOMContentLoaded', () => {
             threshold: 0
         });
 
-        if (categoriesData.length === 0) {
+        if (sets.length === 0) {
             showViewState('empty');
             return;
         }
 
-        sortCategories();
-
-        categoriesData.forEach((cat, catIdx) => {
+        sets.forEach((cat, catIdx) => {
             const rowDiv = document.createElement('div');
             rowDiv.className = 'category-row';
 
@@ -849,7 +847,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const meta = document.createElement('div');
             meta.className = 'category-meta';
             const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-            meta.innerText = `${cat.modelName} | ${cat.theme} ${displayDate ? '| ' + displayDate : ''}`;
+            meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
             const infoDiv = document.createElement('div');
             infoDiv.className = 'category-info';
             infoDiv.appendChild(title);
@@ -869,7 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const unarchBtn = document.createElement('button');
             unarchBtn.className = 'unarchive-category-btn';
             unarchBtn.title = 'Restore set to public gallery';
-            unarchBtn.innerHTML = '&#x21A9; Unarchive Set';
+            unarchBtn.textContent = '\u21a9 ' + window.zhLocale.text('Unarchive Set');
             unarchBtn.addEventListener('click', () => unarchiveCategory(cat.categoryId, rowDiv));
 
             const delCatBtn = document.createElement('button');
@@ -1239,57 +1237,33 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // --- Master Render Function ---
+    const catalogView = setupCollection({
+        storageKey: 'zhukov_archived_view',
+        archived: true,
+        getThumbnailUrl,
+        openLightbox,
+        onChange(mode) {
+            currentView = mode;
+            renderCurrentView();
+            requestSwitcherUpdate();
+        }
+    });
+    currentView = catalogView.mode;
+
     const renderCurrentView = () => {
+        sortCategories();
+        const sets = catalogView.visible(categoriesData);
+        catalogView.render(sets);
         if (currentView === 'flow') {
-            renderFlowView();
+            renderFlowView(sets);
+        } else if (currentView === 'sets') {
+            renderSetsView(sets);
         } else {
-            renderSetsView();
+            flowContainer.style.display = 'none';
+            categoriesContainer.style.display = 'none';
         }
     };
 
-    // --- View Mode Switcher ---
-    const setViewMode = (mode) => {
-        currentView = mode;
-        localStorage.setItem('zhukov_archived_view', mode);
-
-        if (viewFlowBtn && viewSetsBtn) {
-            if (mode === 'flow') {
-                viewFlowBtn.classList.add('active');
-                viewSetsBtn.classList.remove('active');
-            } else {
-                viewSetsBtn.classList.add('active');
-                viewFlowBtn.classList.remove('active');
-            }
-        }
-
-        renderCurrentView();
-        requestSwitcherUpdate();
-    };
-
-    if (viewFlowBtn) {
-        viewFlowBtn.addEventListener('click', () => {
-            if (currentView !== 'flow') setViewMode('flow');
-        });
-    }
-
-    if (viewSetsBtn) {
-        viewSetsBtn.addEventListener('click', () => {
-            if (currentView !== 'sets') setViewMode('sets');
-        });
-    }
-
-    // Initialize switcher buttons state
-    if (viewFlowBtn && viewSetsBtn) {
-        if (currentView === 'flow') {
-            viewFlowBtn.classList.add('active');
-            viewSetsBtn.classList.remove('active');
-        } else {
-            viewSetsBtn.classList.add('active');
-            viewFlowBtn.classList.remove('active');
-        }
-    }
-
-    // --- Floating View Switcher on Desktop/Mid when Hidden Behind Header ---
     const viewSwitcher = document.getElementById('photoshoots-view-switcher');
     let viewSwitcherSlot = document.getElementById('photoshoots-view-switcher-slot');
     const headerSlot = document.getElementById('site-header-slot');

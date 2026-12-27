@@ -444,3 +444,19 @@
     text-align: center;
 }
 
+
+@media (max-width: 768px) {
+    .input-with-toggle {
+        border: 1px solid #d4d4d4;
+        background: white;
+        box-sizing: border-box;
+    }
+    .input-with-toggle:focus-within { border-color: #111; }
+    .input-with-toggle .input-field { border: none; min-width: 0; padding-right: 0; font-size: 1rem; }
+    .dropdown-toggle-btn { position: static; flex: 0 0 2.5rem; align-self: stretch; }
+    .input-with-toggle input::placeholder { color: transparent; }
+    .input-example { display: block; font-size: .8rem; color: #656565; margin-top: .35rem; overflow-wrap: anywhere; }
+}
+@media (min-width: 769px) {
+    .input-example { display: none; }
+}
