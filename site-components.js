@@ -19,7 +19,8 @@
     const storageKey = 'zhukov_language';
     const prefix = /^\/(en|de|ru|ua|cn|jp|ko|vi|th|pt|es|fr|it)(?=\/|$)/;
     const strip = path => path.replace(prefix, '') || '/';
-    const route = () => strip(location.pathname);
+    // Cloudflare Pages redirects .html links to extensionless gallery URLs.
+    const route = () => strip(location.pathname).replace(/^\/photoshoots\/(gallery|archived)\/?$/, '/photoshoots/$1.html');
     const explicit = location.pathname.match(prefix)?.[1];
     function preferred() {
         try {

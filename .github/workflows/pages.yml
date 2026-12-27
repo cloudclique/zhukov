@@ -78,3 +78,46 @@ jobs:
       - name: Publish to zhukov.studio
         id: pages
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
+  # Mirror the verified static artifact only. Cloudflare watches this output
+  # branch. Keep repository write access separate from the translation job.
+  cloudflare:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Fetch and check the Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n github-pages -D artifact
+          mkdir -p output/public
+          tar -xf artifact/artifact.tar -C output/public
+          cd output/public
+          test -f locale-version.txt && test -f en/index.html && test -f it/photoshoots/gallery.html
+          test -z "$(find . \( -name '.*' ! -name . -o -iname 'studio.things' -o -name 'tools' -o -type l \) -print -quit)"
+          rm -f CNAME mood-dash.html ??/mood-dash.html
+      - name: Update the Cloudflare production branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd output
+          git init -q -b cloudflare-pages
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/cloudflare-pages >/dev/null; then
+            git fetch --depth=1 origin refs/heads/cloudflare-pages
+            git reset --mixed FETCH_HEAD
+          fi
+          git add -A -- public
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Publish translated site from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/cloudflare-pages

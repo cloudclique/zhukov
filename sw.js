@@ -1,9 +1,9 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v108';
+const CACHE_NAME_STATIC = 'zhukov-static-v109';
 const CACHE_NAME_IMAGES = 'zhukov-images-v1';
 const CORE_ASSETS = [
-    '/', '/styles.css?v=75', '/language.css?v=3', '/site-components.js?v=49', '/script.js?v=76',
+    '/', '/styles.css?v=75', '/language.css?v=3', '/site-components.js?v=50', '/script.js?v=76',
     '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
@@ -28,7 +28,8 @@ const PAGE_ASSETS = {
     '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.js?v=4']
 };
 
-const pagePath = url => url.pathname.replace(/\/index\.html$/, '/');
+const pagePath = url => url.pathname.replace(/\/index\.html$/, '/')
+    .replace(/^(\/(?:[a-z]{2}\/)?photoshoots\/(?:archived|gallery))\/?$/, '$1.html');
 
 // Warm one low-priority file at a time. A missing optional file must not discard
 // the rest of the cache, or hold up activation of a new worker.
@@ -124,9 +125,10 @@ async function staticAsset(event) {
 
 self.addEventListener('fetch', event => {
     const request = event.request;
-    if (request.method !== 'GET' || request.headers.has('Range')) return;
+    if (request.method !== 'GET' || request.headers.has('Range') || request.headers.has('Authorization')) return;
     const url = new URL(request.url);
     const local = url.origin === self.location.origin;
+    if (url.pathname.startsWith('/collections/v1/')) return;
 
     if (local && (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/'))) {
         event.respondWith(fetchPage(event, url));
