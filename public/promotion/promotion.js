@@ -1513,10 +1513,12 @@ function renderBlock(block, colId, blockIndex, isEditActive) {
             const imgFocal = `focal-${focalPos}`;
             const imgAlignClass = `align-${horizAlign}`;
             const isTopBlockImage = (blockIndex === 0);
+            const naturalRatio = window.zhImageRatio?.(block.url) || 1.5;
+            const sizeHint = imgRatio === 'ratio-auto' ? 'style="aspect-ratio:auto ' + naturalRatio + ';height:auto"' : '';
             const imgLoadAttr = isTopBlockImage ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
             const imageCore = `
                 <div class="pub-image-wrapper ${imgRatio}">
-                    <img src="${block.url || '/_images/theme_main.jpg'}" alt="${block.alt || 'Photography image'}" class="pub-image ${imgFocal}" ${imgLoadAttr}>
+                    <img src="${block.url || '/_images/theme_main.jpg'}" alt="${block.alt || 'Photography image'}" class="pub-image ${imgFocal}" ${sizeHint} ${imgLoadAttr}>
                 </div>
             `;
             const imageWrapped = block.linkUrl && !isEditActive

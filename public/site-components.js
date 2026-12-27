@@ -1577,6 +1577,25 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     window.openCookiePreferences = () => showCookieConsentBanner(true);
 
+    // Publish only numeric size hints. No image content or access decisions
+    // are stored, and the natural size still wins if a file is replaced.
+    const sizesKey = 'zhukov_public_sizes_v1';
+    let sizes = new Map();
+    try { sizes = new Map(JSON.parse(sessionStorage.getItem(sizesKey) || '[]')); } catch {}
+    function rememberSize(img) {
+        const url = img.getAttribute('src');
+        if (!url || url.includes('/paid/') || url.length > 512 || !/^https?:|^\//.test(url)) return;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        if (sizes.get(url) === ratio) return;
+        sizes.set(url, ratio);
+        if (sizes.size > 48) sizes.delete(sizes.keys().next().value);
+        try { sessionStorage.setItem(sizesKey, JSON.stringify([...sizes])); } catch {}
+    }
+    window.zhImageRatio = url => {
+        const ratio = sizes.get(url);
+        return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+    };
+
     // Synchronize banner height into CSS variable --site-banner-height
     let bannerResizeObserver = null;
     let bannerSliderAutoTimer = null;
@@ -1956,7 +1975,11 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
             // Sync image loading and ResizeObserver
             const imgs = container.querySelectorAll('.site-banner-img');
-            imgs.forEach(img => {
+            imgs.forEach((img, index) => {
+                const b = activeSets[index];
+                const ratio = window.zhImageRatio(img.getAttribute('src')) ||
+                    (isMobile && b.mobileUrl ? 2 : 4.8);
+                img.style.aspectRatio = 'auto ' + ratio;
                 if (img.complete && img.naturalHeight > 0) {
                     syncBannerHeight();
                 } else {
@@ -2119,8 +2142,56 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         });
     }
 
+    // Register before the parser reaches dynamic cards. Only display complete
+    // photographs; hero, masonry and lightbox images have their own pipelines.
+    const softImages = [
+        '#profile-img', '.gallery-item img', '.discipline-overlay-img', '.set-photo',
+        '.fan-card-img', '.process-preview-img', '.gear-img', '.shop-row img',
+        '.site-banner-img', '.pub-image', '.studio-set-item img', '.studio-photo-card img',
+        '.studio-selected-preview-img', '.picker-photo-card img', '.gallery-card-thumb',
+        '.cover-picker img', '.board-element .img-inner img', '.move-modal-thumb-preview', '.move-modal-thumb-small'
+    ].join(',');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function photoReady(img, animate) {
+        if (img.naturalHeight && img.matches('.site-banner-img,.pub-image')) {
+            rememberSize(img);
+        }
+        if (!img.naturalWidth || img.classList.contains('photo-ready')) return;
+        img.classList.add('photo-ready');
+        if (animate && !motion.matches && !img.closest('.board-element') && !img.hasAttribute('data-paid-view')) {
+            img.animate?.([{opacity: 0}, {opacity: 1}], {duration: 155, easing: 'ease-out'});
+        }
+    }
+    document.addEventListener('load', event => {
+        const img = event.target;
+        if (img instanceof HTMLImageElement && img.matches(softImages)) photoReady(img, true);
+    }, true);
+    for (const img of document.querySelectorAll(softImages)) {
+        if (img.complete) photoReady(img, false);
+    }
+    const pendingStyle = document.createElement('style');
+    pendingStyle.textContent = 'html :where(' + softImages + '):not(.photo-ready) { opacity: 0 !important; }';
+    document.head.append(pendingStyle);
+
+    // Restore the selected tab before the gallery module waits for Firebase.
+    let viewRestored = false;
+    function restoreView() {
+        const sets = document.getElementById('view-sets-btn');
+        if (viewRestored || !sets) return;
+        viewRestored = true;
+        const key = location.pathname.includes('/archived') ? 'zhukov_archived_view' : 'zhukov_photoshoots_view';
+        try {
+            if (localStorage.getItem(key) === 'sets') {
+                document.getElementById('view-flow-btn')?.classList.remove('active');
+                sets.classList.add('active');
+            }
+        } catch { /* View preferences are optional. */ }
+    }
+    restoreView();
+
     // Immediate streaming observer mounts header and footer before first paint
     const componentObserver = new MutationObserver(() => {
+        restoreView();
         if (!headerMounted && (document.getElementById('site-header-slot') || document.getElementById('site-header'))) {
             mountHeaderNow();
         }

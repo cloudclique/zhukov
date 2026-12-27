@@ -1,8 +1,20 @@
 import { getRatio, setRatio } from './image-ratios.js';
+import { setPhotoSource } from '../media-access.js?v=5';
+
+// Let the viewport observer start below-the-fold requests. A dummy SVG load
+// can otherwise mark a card ready and replace its real aspect ratio.
+export const priorityCount = () => window.innerWidth <= 800 ? 4 : 6;
+
+export function prepareThumbnail(img, src, priority) {
+    img.decoding = 'async';
+    img.fetchPriority = priority ? 'high' : 'auto';
+    if (priority) setPhotoSource(img, src);
+    else img.dataset.src = src;
+}
 
 // Keep the same breakpoints and two-column feature placement in all three grids.
 // Measure before writing styles so an image load cannot force a layout per card.
-export function createMasonry(container, maxColumns, isActive, useStoredRatios = true) {
+export function createMasonry(container, maxColumns, isActive) {
     const sizes = new WeakMap();
     let frame = null;
 
@@ -24,10 +36,7 @@ export function createMasonry(container, maxColumns, isActive, useStoredRatios =
 
         const ratios = Array.from(cards, card => {
             const img = card.querySelector('img.masonry-img');
-            if (img?.naturalWidth && img.naturalHeight && !img.src.startsWith('data:image/svg+xml')) {
-                return img.naturalWidth / img.naturalHeight;
-            }
-            return (useStoredRatios && img && getRatio(img.dataset.fullUrl)) || 0.75;
+            return getRatio(img.dataset.fullUrl) || 0.75;
         });
 
         container.style.position = 'relative';
@@ -79,13 +88,17 @@ export function createMasonry(container, maxColumns, isActive, useStoredRatios =
     }
 
     function imageReady(card, img) {
-        if (!img.naturalWidth || !img.naturalHeight || img.src.startsWith('data:image/svg+xml')) return;
-        const ratio = img.naturalWidth / img.naturalHeight;
-        setRatio(img.dataset.fullUrl, ratio);
+        if (!img.naturalWidth || !img.naturalHeight || img.dataset.src) return;
+        const url = img.dataset.fullUrl;
+        // A resized thumbnail is often a pixel off. Keep the original's
+        // proportions, including when a paid preview becomes available.
+        if (!getRatio(url)) {
+            const ratio = img.naturalWidth / img.naturalHeight;
+            setRatio(url, ratio);
+            const prev = sizes.get(card);
+            if (prev && (prev.wide !== (ratio > 1.35) || prev.h !== Math.round(prev.w / ratio))) schedule();
+        }
         card.classList.add('img-loaded');
-        // A rounded Firestore ratio often yields exactly the same pixel height.
-        const prev = sizes.get(card);
-        if (!prev || prev.wide !== (ratio > 1.35) || prev.h !== Math.round(prev.w / ratio)) schedule();
     }
 
     return { layout, schedule, imageReady };

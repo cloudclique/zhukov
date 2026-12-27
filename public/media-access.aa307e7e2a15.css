@@ -16,13 +16,13 @@
     cursor: pointer;
 }
 .lightbox .media-action:disabled, .media-modal button:disabled { opacity: .5; cursor: default; }
-.lightbox:has(.media-action:not([hidden])) { flex-direction: column; overflow: auto; height: 100dvh; }
-.lightbox:has(.media-action:not([hidden])) .lightbox-frame {
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) { flex-direction: column; overflow: auto; height: 100dvh; }
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) .lightbox-frame {
     max-height: calc(100dvh - 106px) !important;
     max-width: min(94vw, 100%) !important;
 }
-.lightbox:has(.media-action:not([hidden])) .lightbox-caption-bar { min-width: 0; gap: .45rem; }
-.lightbox:has(.media-action:not([hidden])) .lightbox-author { min-width: 0; white-space: normal; }
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) .lightbox-caption-bar { min-width: 0; gap: .45rem; }
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) .lightbox-author { min-width: 0; white-space: normal; }
 .media-modal {
     box-sizing: border-box;
     width: min(91vw, 28rem);
@@ -46,8 +46,8 @@
 .media-modal button { flex: auto; }
 .media-modal button:not(:last-child) { background: #eee; color: #111; }
 @media (max-height: 425px) {
-    .lightbox:has(.media-action:not([hidden])) .lightbox-caption-bar { display: none; }
-    .lightbox:has(.media-action:not([hidden])) :is(.lightbox-content,.lightbox-img-wrapper) {
+    .lightbox:has(.media-action:is(:not([hidden]),[data-pending])) .lightbox-caption-bar { display: none; }
+    .lightbox:has(.media-action:is(:not([hidden]),[data-pending])) :is(.lightbox-content,.lightbox-img-wrapper) {
         max-height: max(56px, calc(100dvh - 190px)) !important;
     }
 }
@@ -109,13 +109,13 @@ img[data-paid-view] { transition: none !important; }
 .lightbox > .media-action { margin-top: 16px; }
 .lightbox .lightbox-actions { flex-wrap: wrap; gap: .65rem; flex-shrink: 0; }
 .lightbox .lightbox-view-set-btn { min-height: 42px; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-.lightbox:has(.media-action:not([hidden])) { justify-content: safe center !important; }
-.lightbox:has(.media-action:not([hidden])) .lightbox-frame { flex-shrink: 0; }
-.lightbox:has(.media-action:not([hidden])) :is(.lightbox-content,.lightbox-img-wrapper) {
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) { justify-content: safe center !important; }
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) .lightbox-frame { flex-shrink: 0; }
+.lightbox:has(.media-action:is(:not([hidden]),[data-pending])) :is(.lightbox-content,.lightbox-img-wrapper) {
     max-height: max(64px, calc(100dvh - 186px)) !important;
 }
 @media (max-width: 600px) {
-    .lightbox:has(.lightbox-actions .media-action:not([hidden])) :is(.lightbox-content,.lightbox-img-wrapper) {
+    .lightbox:has(.lightbox-actions .media-action:is(:not([hidden]),[data-pending])) :is(.lightbox-content,.lightbox-img-wrapper) {
         max-height: max(56px, calc(100dvh - 218px)) !important;
     }
     .lightbox .lightbox-actions { gap: .5rem; }
@@ -260,3 +260,23 @@ body:has(.gallery-bulk-actions-bar.show) .vogue-gallery-main { padding-bottom: m
     pointer-events: none;
 }
 .selection-mode-active { scroll-margin-top: 85px; }
+
+/* Preserve the same frame and controls while replacing a thumbnail. */
+.lightbox .media-action[data-pending] { display: block; visibility: hidden; pointer-events: none; }
+.lightbox .lightbox-img-wrapper { background: #f8f8f8 center / contain no-repeat; }
+.lightbox .has-size .lightbox-content {
+    width: calc(max(64px, 100dvh - 186px) * var(--frame-ratio));
+    aspect-ratio: var(--frame-ratio);
+}
+@media (max-width: 600px) {
+    .lightbox:has(.lightbox-actions) .has-size .lightbox-content {
+        width: calc(max(56px, 100dvh - 218px) * var(--frame-ratio));
+    }
+}
+.lightbox.show .lightbox-frame.awaiting-photo:not(.has-preview),
+.lightbox.show:has(.awaiting-photo:not(.has-preview)) .lightbox-actions,
+.lightbox.show:has(.awaiting-photo:not(.has-preview)) > .media-action,
+.lightbox .awaiting-photo .lightbox-content {
+    opacity: 0;
+    transition: none;
+}

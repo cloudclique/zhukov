@@ -1,5 +1,5 @@
-import { createFlowSelection, setPhotoSource } from "/media-access.d263612a8894.js?v=5";
-import { setCards, setSkeletons } from "/photoshoots/set-cards.fefbaf6cb10b.js?v=1";
+import { createFlowSelection, setPhotoSource } from "/media-access.4b040a753584.js?v=5";
+import { setCards } from "/photoshoots/set-cards.ed8dafd772fc.js?v=1";
 import { freeFirst } from "../collection-shop.js?v=3";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -7,9 +7,9 @@ import { doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.co
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { deletePhotoshootSet } from "./delete-set-helper.js?v=2";
-import { getRatio, setRatio } from "./image-ratios.js";
+import { setRatio } from "./image-ratios.js";
 import { setupCollection } from "/photoshoots/collection.a82c11ab6c6e.js?v=5";
-import { createMasonry } from "./masonry.js";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
 
 // --- CONFIGURATION ---
 // Change this number to control how many images per photoshoot set are shown in Flow Mode:
@@ -295,8 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderCurrentView();
             }
         } else {
-            // Show skeleton loading state on cold load
-            showSkeletonLoading();
+            showViewState('content');
         }
 
         try {
@@ -535,30 +534,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // --- Cold Load Skeleton Helper ---
-    const showSkeletonLoading = () => {
-        showViewState('content');
-        if (currentView === 'flow') {
-            if (flowContainer) {
-                flowContainer.style.display = 'block';
-                if (categoriesContainer) categoriesContainer.style.display = 'none';
-                flowContainer.innerHTML = '';
-                const skeletonHeights = [320, 260, 380, 300, 240, 350, 280, 400];
-                for (let i = 0; i < 8; i++) {
-                    const skel = document.createElement('div');
-                    skel.className = 'masonry-item skeleton';
-                    skel.style.position = 'relative';
-                    skel.style.height = `${skeletonHeights[i]}px`;
-                    skel.style.marginBottom = '16px';
-                    flowContainer.appendChild(skel);
-                }
-            }
-        } else {
-            flowContainer.style.display = 'none';
-            setSkeletons(categoriesContainer);
-        }
-    };
-
     // --- Sort Categories Data Helper ---
     const sortCategories = () => {
         const sortBy = sortSelect ? sortSelect.value : 'date';
@@ -582,8 +557,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================================================
     // FLOW VIEW — SMART SEAMLESS MASONRY ENGINE (Archived Sets)
     // ==========================================================================
-    const { layout: layoutMasonry, schedule: scheduleMasonryLayout, imageReady } = createMasonry(
-        flowContainer, FLOW_VIEW_MAX_COLUMNS, () => currentView === 'flow', false
+    const { layout: layoutMasonry, imageReady } = createMasonry(
+        flowContainer, FLOW_VIEW_MAX_COLUMNS, () => currentView === 'flow'
     );
 
     let resizeTimer = null;
@@ -603,12 +578,9 @@ document.addEventListener('DOMContentLoaded', () => {
             flowViewportObserver.disconnect();
         }
         if (categoriesContainer) categoriesContainer.style.display = 'none';
-        if (flowContainer) {
-            flowContainer.style.display = 'block';
-            flowContainer.innerHTML = '';
-        }
-
+        flowContainer.style.display = 'block';
         if (!flowItems.length) {
+            flowContainer.replaceChildren();
             flowContainer.style.height = '';
             if (!pending) showViewState('empty');
             return;
@@ -636,28 +608,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 
+        // Permission checks can add more photos. Keep already displayed
+        // thumbnails and their in-progress requests when the set is unchanged.
+        const existing = new Map(Array.from(flowContainer.children, card => [card.dataset.url, card]));
         flowItems.forEach(({ url, cat }, index) => {
+            const isPriority = index < priorityCount();
+            const previous = existing.get(url);
+            if (previous?.category === cat) {
+                existing.delete(url);
+                if (flowContainer.children[index] !== previous) {
+                    flowContainer.insertBefore(previous, flowContainer.children[index] || null);
+                }
+                if (previous.querySelector('img[data-src]')) flowViewportObserver.observe(previous);
+                return;
+            }
             const wrapper = document.createElement('div');
             wrapper.className = 'masonry-item img-container';
-
-            const isPriority = index < 6;
+            wrapper.dataset.url = url;
+            wrapper.category = cat;
             const displaySrc = getThumbnailUrl(url, cat) || url;
             const img = document.createElement('img');
             img.className = 'masonry-img';
             img.dataset.fullUrl = url;
 
-            if (isPriority) {
-                setPhotoSource(img, displaySrc);
-                img.loading = 'eager';
-                img.decoding = 'async';
-                img.setAttribute('fetchpriority', 'high');
-            } else {
-                img.dataset.src = displaySrc;
-                img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'%3E%3C/svg%3E";
-                img.loading = 'lazy';
-                img.decoding = 'async';
-                img.setAttribute('fetchpriority', 'low');
-            }
+            prepareThumbnail(img, displaySrc, isPriority);
             img.alt = cat.categoryName || 'Archived Photo';
 
             const handleImageReady = () => imageReady(wrapper, img);
@@ -744,13 +718,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             attachTiltEffect(wrapper);
-            flowContainer.appendChild(wrapper);
+            flowContainer.insertBefore(wrapper, flowContainer.children[index] || null);
             if (flowViewportObserver && !isPriority) {
                 flowViewportObserver.observe(wrapper);
             }
         });
 
-        scheduleMasonryLayout();
+        existing.forEach(card => card.remove());
+        layoutMasonry();
     });
 
     const renderSetsView = sets => {

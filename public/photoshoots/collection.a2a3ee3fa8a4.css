@@ -127,7 +127,7 @@
     gap: var(--gutter);
 }
 .set-strip:empty { display: none; }
-.set-strip > * { aspect-ratio: 1; }
+.set-strip > * { aspect-ratio: 1; min-width: 0; min-height: 0; }
 .set-card .set-photo, .set-preview {
     display: block;
     width: 100%;
@@ -138,7 +138,8 @@
     object-fit: cover;
     cursor: pointer;
 }
-.set-card .set-photo { object-position: center 35%; }
+.set-card .set-photo { position: absolute; inset: 0; object-position: center 35%; }
+.set-preview { position: relative; }
 .set-card .set-cover img { object-position: center; }
 .set-preview:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .set-card-actions, .set-card-admin {

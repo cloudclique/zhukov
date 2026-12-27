@@ -1,5 +1,5 @@
 import { collectionApi, showOffer } from '../collection-shop.js?v=3';
-import { setPhotoSource, watchOffer } from '/media-access.d263612a8894.js?v=5';
+import { setPhotoSource, watchOffer } from '/media-access.4b040a753584.js?v=5';
 
 const tr = value => window.zhLocale.text(value);
 function add(parent, tag, className, text) {
@@ -8,19 +8,6 @@ function add(parent, tag, className, text) {
     if (text) node.textContent = text;
     parent.append(node);
     return node;
-}
-
-export function setSkeletons(container) {
-    container.style.display = 'grid';
-    container.replaceChildren();
-    for (let i = 0; i < 4; i++) {
-        const card = add(container, 'div', 'set-card skeleton-row');
-        card.setAttribute('aria-hidden', 'true');
-        add(card, 'div', 'skeleton skeleton-title');
-        add(card, 'div', 'set-cover skeleton');
-        const strip = add(card, 'div', 'set-strip');
-        for (let j = 0; j < 4; j++) add(strip, 'div', 'skeleton');
-    }
 }
 
 // One renderer for Photoshoots and Archive. The separate public cover is
@@ -52,6 +39,8 @@ export function setCards(container, sets, options) {
         function photo(parent, url, src, priority = false) {
             const img = add(parent, 'img', 'set-photo');
             img.alt = '';
+            img.width = parent.classList.contains('set-cover') ? 3 : 1;
+            img.height = img.width === 3 ? 2 : 1;
             img.decoding = 'async';
             img.draggable = false;
             img.loading = priority ? 'eager' : 'lazy';
@@ -108,5 +97,8 @@ export function setCards(container, sets, options) {
         return card;
     });
     container.style.display = 'grid';
-    container.replaceChildren(...cards);
+    if (cards.length !== container.children.length ||
+        cards.some((card, i) => container.children[i] !== card)) {
+        container.replaceChildren(...cards);
+    }
 }

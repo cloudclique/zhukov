@@ -1,5 +1,5 @@
-import { createFlowSelection, setPhotoSource } from "/media-access.d263612a8894.js?v=5";
-import { setCards, setSkeletons } from "/photoshoots/set-cards.fefbaf6cb10b.js?v=1";
+import { createFlowSelection, setPhotoSource } from "/media-access.4b040a753584.js?v=5";
+import { setCards } from "/photoshoots/set-cards.ed8dafd772fc.js?v=1";
 import { freeFirst } from "../collection-shop.js?v=3";
 import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
@@ -7,9 +7,9 @@ import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signO
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
-import { getRatio, setRatio } from "./image-ratios.js";
+import { setRatio } from "./image-ratios.js";
 import { setupCollection } from "/photoshoots/collection.a82c11ab6c6e.js?v=5";
-import { createMasonry } from "./masonry.js";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
 
@@ -126,6 +126,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Only reload if admin permission actually changed or initial load has not yet started
         if (adminChanged) {
             renderFlowView(null);
+            if (!isAdmin) {
+                categoriesData = [];
+                flowContainer.replaceChildren();
+                categoriesContainer.replaceChildren();
+                photoModelMap.clear();
+                photoThumbMap.clear();
+            }
             await loadPhotos();
         } else if (!hasInitialLoadStarted) {
             await runInitialLoad();
@@ -386,8 +393,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             renderCurrentView();
         } else {
-            // Show skeleton loading state only on cold / un-cached load
-            showSkeletonLoading();
+            noResults.style.display = 'none';
         }
 
         try {
@@ -797,35 +803,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
 
-    // --- Cold Load Skeleton Helper ---
     const hasRenderedContent = () => {
-        if (currentView === 'flow') return flowContainer?.querySelector('.masonry-item:not(.skeleton) img.masonry-img');
-        return categoriesContainer?.querySelector('.set-card:not(.skeleton-row) img.set-photo');
-    };
-
-    const showSkeletonLoading = () => {
-        if (hasRenderedContent()) return;
-
-        noResults.style.display = 'none';
-        if (currentView === 'flow') {
-            if (flowContainer) {
-                flowContainer.style.display = 'block';
-                categoriesContainer.style.display = 'none';
-                flowContainer.innerHTML = '';
-                const skeletonHeights = [320, 260, 380, 300, 240, 350, 280, 400];
-                for (let i = 0; i < 8; i++) {
-                    const skel = document.createElement('div');
-                    skel.className = 'masonry-item skeleton';
-                    skel.style.position = 'relative';
-                    skel.style.height = `${skeletonHeights[i]}px`;
-                    skel.style.marginBottom = '16px';
-                    flowContainer.appendChild(skel);
-                }
-            }
-        } else {
-            flowContainer.style.display = 'none';
-            setSkeletons(categoriesContainer);
-        }
+        if (currentView === 'flow') return flowContainer?.querySelector('.masonry-item img.masonry-img');
+        return categoriesContainer?.querySelector('.set-card img.set-photo');
     };
 
     // --- Sort Categories Data Helper ---
@@ -836,7 +816,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ==========================================================================
     // FLOW VIEW — SMART SEAMLESS MASONRY ENGINE (Exact Same As Galleries)
     // ==========================================================================
-    const { layout: layoutMasonry, schedule: scheduleMasonryLayout, imageReady } = createMasonry(
+    const { layout: layoutMasonry, imageReady } = createMasonry(
         flowContainer, FLOW_VIEW_MAX_COLUMNS, () => currentView === 'flow'
     );
 
@@ -866,22 +846,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const img = document.createElement('img');
         img.className = 'masonry-img';
         img.dataset.fullUrl = url;
-        img.dataset.src = displaySrc;
-        const flowRatio = getRatio(url) || 0.75;
-        const flowSvgW = Math.round(1000 * flowRatio);
-
-        if (isPriority) {
-            setPhotoSource(img, displaySrc);
-            img.loading = 'eager';
-            img.decoding = 'async';
-            img.setAttribute('fetchpriority', 'high');
-            img.removeAttribute('data-src');
-        } else {
-            img.src = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${flowSvgW} 1000'%3E%3C/svg%3E`;
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.setAttribute('fetchpriority', 'low');
-        }
+        prepareThumbnail(img, displaySrc, isPriority);
         img.alt = cat.categoryName || 'Editorial Photo';
 
         const handleImageReady = () => imageReady(wrapper, img);
@@ -1075,20 +1040,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // 1. Remove skeleton items
-        const skeletons = flowContainer.querySelectorAll('.masonry-item.skeleton');
-        skeletons.forEach(s => s.remove());
-
-        // 2. Map existing items by url
+        // Map existing items by url
         const existingCards = new Map();
         flowContainer.querySelectorAll('.masonry-item[data-url]').forEach(card => {
             existingCards.set(card.dataset.url, card);
         });
 
-        // 3. Reconcile
+        // Reconcile
         const newWrappersToObserve = [];
         flowItems.forEach(({ url, cat }, index) => {
-            const isPriority = index < 6;
+            const isPriority = index < priorityCount();
             if (existingCards.has(url)) {
                 const card = existingCards.get(url);
                 existingCards.delete(url);
@@ -1104,21 +1065,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                         }
                     }
                 }
-                flowContainer.appendChild(card);
+                const at = flowContainer.children[index];
+                if (at !== card) flowContainer.insertBefore(card, at || null);
             } else {
                 const newCard = buildFlowCard(url, cat, isPriority);
-                flowContainer.appendChild(newCard);
+                flowContainer.insertBefore(newCard, flowContainer.children[index] || null);
                 if (!isPriority) newWrappersToObserve.push(newCard);
             }
         });
 
-        // 4. Remove leftover cards
+        // Remove leftover cards
         existingCards.forEach(card => {
             if (flowViewportObserver) flowViewportObserver.unobserve(card);
             card.remove();
         });
 
-        scheduleMasonryLayout();
+        layoutMasonry();
         newWrappersToObserve.forEach(w => flowViewportObserver.observe(w));
     });
 
