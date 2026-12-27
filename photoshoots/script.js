@@ -1,8 +1,10 @@
+import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
-import { getRatio, setRatio, preloadRatios } from "./image-ratios.js";
+import { getRatio, setRatio } from "./image-ratios.js";
+import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
 
@@ -138,41 +140,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             signOut(auth).catch(error => console.error(error));
         }
     });
-
-    // --- 3D Tilt Effect Helper (Mouse / Desktop Only) ---
-    const isHoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const attachTiltEffect = (element) => {
-        if (!isHoverCapable) return;
-        element.classList.add('tilt-card');
-
-        const onMouseMove = (e) => {
-            const rect = element.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-
-            const centerX = rect.width / 2;
-            const centerY = rect.height / 2;
-
-            const deltaX = (x - centerX) / centerX;
-            const deltaY = (y - centerY) / centerY;
-
-            // Scale tilt inversely with element size — big images tilt less
-            const maxTilt = Math.max(1.5, Math.min(10, 1800 / (rect.width + rect.height)));
-            const rotateX = (-deltaY * maxTilt).toFixed(2);
-            const rotateY = (deltaX * maxTilt).toFixed(2);
-
-            element.classList.add('is-tilting');
-            element.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.03, 1.03, 1.03)`;
-        };
-
-        const onMouseLeave = () => {
-            element.classList.remove('is-tilting');
-            element.style.transform = '';
-        };
-
-        element.addEventListener('mousemove', onMouseMove);
-        element.addEventListener('mouseleave', onMouseLeave);
-    };
 
     // --- Editorial Fine-Art Lightbox Logic ---
     let lastLightboxOpenTime = 0;
@@ -416,11 +383,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const loadedCategories = [];
 
-            // 1. Fetch Single Shots (filtered if not 18+ and not archived for public)
-            const [singleSnap, orderDoc] = await Promise.all([
+            // Independent reads can overlap. Apply ordering and visibility rules below.
+            const [singleSnap, orderDoc, setsSnap] = await Promise.all([
                 getDocs(collection(db, 'single_shots')),
-                getDoc(doc(db, 'settings', 'single_shots_order')).catch(() => null)
+                getDoc(doc(db, 'settings', 'single_shots_order')).catch(() => null),
+                getDocs(collection(db, 'photo_sets'))
             ]);
+            if (currentReqId !== loadPhotosReqId) return;
             const singleUrls = [];
             const singleItems = [];
             const singleThumbUrls = {};
@@ -485,12 +454,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // 2. Fetch Photo Sets (exclude fully archived sets & sets with all photos archived)
-            const setsSnap = await getDocs(collection(db, 'photo_sets'));
             setsSnap.forEach(doc => {
                 const data = doc.data();
                 if (data.urls && Array.isArray(data.urls) && data.urls.length > 0) {
                     const archivedUrls = Array.isArray(data.archivedUrls) ? data.archivedUrls : (Array.isArray(data.archived_photos) ? data.archived_photos : []);
-                    const allImagesArchived = data.urls.every(url => archivedUrls.includes(url));
+                    const archived = new Set(archivedUrls);
+                    const allImagesArchived = data.urls.every(url => archived.has(url));
 
                     // Archived sets should NEVER be displayed on the photoshoots page (they belong only on archived.html)
                     if (data.archived === true || allImagesArchived) return;
@@ -499,7 +468,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                     // For unarchived sets: filter out individually archived photos when showArchived is off
                     if (!isAdmin || !showArchived) {
-                        visibleUrls = visibleUrls.filter(url => !archivedUrls.includes(url));
+                        visibleUrls = visibleUrls.filter(url => !archived.has(url));
                         if (visibleUrls.length === 0) {
                             return; // All images in this set are archived, hide set
                         }
@@ -544,9 +513,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             });
 
-            // Prevent race condition overwrite
-            if (currentReqId !== loadPhotosReqId) return;
-
             // Deterministically sort loadedCategories identically to categoriesData
             sortCategoryArray(loadedCategories);
 
@@ -555,20 +521,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? (flowContainer && flowContainer.querySelector('.masonry-item:not(.skeleton) img.masonry-img'))
                 : (categoriesContainer && categoriesContainer.querySelector('.category-row:not(.skeleton-row) img.row-img'));
 
-            if (hasRenderedContent && isDataEqual(categoriesData, loadedCategories)) {
-                // Refresh cache TTL without tearing down and rebuilding identical DOM
-                setCachedData(cacheKey, loadedCategories);
-                return;
-            }
-
-            // Only re-render if data has changed or if first load was un-cached and not yet rendered
-            if (!isDataEqual(categoriesData, loadedCategories) || !cached || !hasRenderedContent) {
+            const changed = !hasRenderedContent || !isDataEqual(categoriesData, loadedCategories);
+            setCachedData(cacheKey, loadedCategories);
+            if (changed) {
                 categoriesData = loadedCategories;
-                setCachedData(cacheKey, loadedCategories);
                 renderCurrentView();
-            } else {
-                // Refresh cache TTL
-                setCachedData(cacheKey, loadedCategories);
             }
         } catch (error) {
             console.error("Error loading photos:", error);
@@ -891,130 +848,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ==========================================================================
     // FLOW VIEW — SMART SEAMLESS MASONRY ENGINE (Exact Same As Galleries)
     // ==========================================================================
-    let masonryRaf = null;
-    const scheduleMasonryLayout = () => {
-        if (masonryRaf) cancelAnimationFrame(masonryRaf);
-        masonryRaf = requestAnimationFrame(() => {
-            if (currentView === 'flow' && flowContainer) {
-                layoutMasonry();
-            }
-        });
-    };
+    const { layout: layoutMasonry, schedule: scheduleMasonryLayout, imageReady } = createMasonry(
+        flowContainer, FLOW_VIEW_MAX_COLUMNS, () => currentView === 'flow'
+    );
 
-    const layoutMasonry = () => {
-        if (!flowContainer) return;
-        const items = Array.from(flowContainer.querySelectorAll('.masonry-item'));
-        if (items.length === 0) return;
-
-        const containerWidth = flowContainer.getBoundingClientRect().width;
-        if (!containerWidth) return;
-
-        const isMobile = window.innerWidth <= 500;
-        const isTablet = window.innerWidth <= 800;
-        const isSmallScreen = window.innerWidth <= 1050;
-        const isMediumScreen = window.innerWidth <= 1250;
-
-        let numCols = FLOW_VIEW_MAX_COLUMNS;
-        if (isTablet || isMobile) {
-            numCols = Math.min(2, FLOW_VIEW_MAX_COLUMNS);
-        } else if (isSmallScreen) {
-            numCols = Math.min(3, FLOW_VIEW_MAX_COLUMNS);
-        } else if (isMediumScreen && FLOW_VIEW_MAX_COLUMNS > 4) {
-            numCols = 4;
-        } else if (window.innerWidth <= 1500 && FLOW_VIEW_MAX_COLUMNS > 5) {
-            numCols = 5;
-        }
-
-        const gap = isMobile ? 8 : (isTablet ? 12 : 16);
-        const colWidth = (containerWidth - (numCols - 1) * gap) / numCols;
-        const colHeights = new Array(numCols).fill(0);
-
-        flowContainer.style.position = 'relative';
-
-        items.forEach(wrapper => {
-            const img = wrapper.querySelector('img.masonry-img');
-            // Accurate natural aspect ratio (fallback 0.75 for portrait placeholders)
-            let ratio = (img && img.naturalWidth && img.naturalHeight && img.src && !img.src.startsWith('data:image/svg+xml'))
-                ? (img.naturalWidth / img.naturalHeight)
-                : 0;
-            if (!ratio && img) ratio = getRatio(img.dataset.fullUrl);
-            if (!ratio) ratio = 0.75;
-
-            // Intelligent 2-column feature span:
-            // Only span 2 columns if adjacent columns are level (<= 20px difference) so NO GAP is ever created!
-            const isWide = ratio > 1.35;
-            let bestCol = 0;
-            let spanCols = 1;
-
-            if (isWide && numCols >= 2) {
-                let bestPairCol = -1;
-                let bestPairTop = Infinity;
-
-                for (let c = 0; c < numCols - 1; c++) {
-                    const heightDiff = Math.abs(colHeights[c] - colHeights[c + 1]);
-                    if (heightDiff <= 20) {
-                        const pairTop = Math.max(colHeights[c], colHeights[c + 1]);
-                        if (pairTop < bestPairTop) {
-                            bestPairTop = pairTop;
-                            bestPairCol = c;
-                        }
-                    }
-                }
-
-                let minSingleCol = 0;
-                let minSingleHeight = colHeights[0];
-                for (let c = 1; c < numCols; c++) {
-                    if (colHeights[c] < minSingleHeight) {
-                        minSingleHeight = colHeights[c];
-                        minSingleCol = c;
-                    }
-                }
-
-                if (bestPairCol !== -1 && bestPairTop <= minSingleHeight + 30) {
-                    spanCols = 2;
-                    bestCol = bestPairCol;
-                } else {
-                    spanCols = 1;
-                    bestCol = minSingleCol;
-                }
-            } else {
-                let minCol = 0;
-                let minHeight = colHeights[0];
-                for (let c = 1; c < numCols; c++) {
-                    if (colHeights[c] < minHeight) {
-                        minHeight = colHeights[c];
-                        minCol = c;
-                    }
-                }
-                bestCol = minCol;
-                spanCols = 1;
-            }
-
-            const itemWidth = spanCols === 2 ? Math.round(colWidth * 2 + gap) : Math.round(colWidth);
-            const top = spanCols === 2
-                ? Math.max(colHeights[bestCol], colHeights[bestCol + 1])
-                : colHeights[bestCol];
-            const left = Math.round(bestCol * (colWidth + gap));
-            const itemHeight = Math.round(itemWidth / ratio);
-
-            wrapper.style.position = 'absolute';
-            wrapper.style.left = `${left}px`;
-            wrapper.style.top = `${top}px`;
-            wrapper.style.width = `${itemWidth}px`;
-            wrapper.style.height = `${itemHeight}px`;
-
-            const newHeight = top + itemHeight + gap;
-            colHeights[bestCol] = newHeight;
-            if (spanCols === 2) {
-                colHeights[bestCol + 1] = newHeight;
-            }
-        });
-
-        const maxHeight = Math.max(...colHeights);
-        flowContainer.style.height = `${maxHeight}px`;
-    };
-
-    // Resize recalculates masonry layout
     let resizeTimer = null;
     window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
@@ -1059,23 +896,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         img.alt = cat.categoryName || 'Editorial Photo';
 
-        const handleImageReady = () => {
-            if (img.naturalWidth && img.naturalHeight) {
-                setRatio(url, img.naturalWidth / img.naturalHeight);
-            }
-            wrapper.classList.add('img-loaded');
-            scheduleMasonryLayout();
-        };
-
-        if (img.complete && img.naturalWidth > 0 && img.src && !img.src.startsWith('data:image/svg+xml')) {
-            handleImageReady();
-        } else {
-            img.addEventListener('load', () => {
-                if (img.src && !img.src.startsWith('data:image/svg+xml')) {
-                    handleImageReady();
-                }
-            });
-        }
+        const handleImageReady = () => imageReady(wrapper, img);
+        img.addEventListener('load', handleImageReady);
+        if (img.complete) handleImageReady();
 
         img.addEventListener('error', () => {
             if (img.src && !img.src.startsWith('data:image/svg+xml')) {
@@ -1252,10 +1075,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const targetSrc = img.dataset.src;
                             img.removeAttribute('data-src');
                             img.src = targetSrc;
-                            if (img.complete && img.naturalWidth > 0) {
-                                wrapper.classList.add('img-loaded');
-                                scheduleMasonryLayout();
-                            }
+                            if (img.complete) imageReady(wrapper, img);
                         }
                         observer.unobserve(wrapper);
                     }
@@ -1316,7 +1136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 const newCard = buildFlowCard(url, cat, isPriority);
                 flowContainer.appendChild(newCard);
-                newWrappersToObserve.push(newCard);
+                if (!isPriority) newWrappersToObserve.push(newCard);
             }
         });
 
@@ -1326,17 +1146,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.remove();
         });
 
-        // 5. Instantly schedule layout and observe new items without blocking on preloadRatios!
         scheduleMasonryLayout();
-        if (newWrappersToObserve.length > 0) {
-            newWrappersToObserve.forEach(w => {
-                if (flowViewportObserver) flowViewportObserver.observe(w);
-            });
-            // Preload ratios for remaining early items in the background
-            preloadRatios(flowItems.slice(0, 8).map(i => i.url)).then(() => {
-                scheduleMasonryLayout();
-            });
-        }
+        newWrappersToObserve.forEach(w => flowViewportObserver.observe(w));
     };
 
     // ==========================================================================
@@ -1811,7 +1622,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return rowDiv;
     };
 
-    const updateCategoryRowAdminState = (rowDiv, cat) => {
+    const updateCategoryRowAdminState = (rowDiv, cat, catIdx) => {
         // 1. Reconcile header meta
         const meta = rowDiv.querySelector('.category-meta');
         if (meta) {
@@ -1916,7 +1727,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         badge.remove();
                     }
                 } else {
-                    wrapper = createCategoryImgElem(cat, url, scrollRow, idx < 3);
+                    wrapper = createCategoryImgElem(cat, url, scrollRow, catIdx === 0 && idx < 4);
                 }
 
                 if (existingSeeAllCard) {
@@ -1999,17 +1810,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // Background preload ratios for first items
-        const visibleUrls = [];
-        categoriesData.slice(0, 3).forEach(cat => {
-            if (Array.isArray(cat.urls)) {
-                visibleUrls.push(...cat.urls.slice(0, 3));
-            }
-        });
-        if (visibleUrls.length > 0) {
-            preloadRatios(visibleUrls);
-        }
-
         // 1. Remove skeleton rows if any exist
         const skeletonRows = categoriesContainer.querySelectorAll('.skeleton-row, .category-row:has(.skeleton)');
         skeletonRows.forEach(sr => sr.remove());
@@ -2025,7 +1825,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (existingRows.has(cat.categoryId)) {
                 const existingRow = existingRows.get(cat.categoryId);
                 existingRows.delete(cat.categoryId);
-                updateCategoryRowAdminState(existingRow, cat);
+                updateCategoryRowAdminState(existingRow, cat, catIdx);
                 categoriesContainer.appendChild(existingRow);
             } else {
                 const newRow = buildCategoryRow(cat, catIdx);

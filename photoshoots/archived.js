@@ -1,9 +1,11 @@
+import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { deletePhotoshootSet } from "./delete-set-helper.js";
 import { getRatio, setRatio } from "./image-ratios.js";
+import { createMasonry } from "./masonry.js";
 
 // --- CONFIGURATION ---
 // Change this number to control how many images per photoshoot set are shown in Flow Mode:
@@ -81,40 +83,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 loadingMsg.style.display = 'block';
             }
         }
-    };
-
-    // --- 3D Magnetic Tilt Effect (Mouse / Desktop Only) ---
-    const isHoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const attachTiltEffect = (element) => {
-        if (!isHoverCapable) return;
-        element.classList.add('tilt-card');
-        
-        const onMouseMove = (e) => {
-            const rect = element.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            
-            const centerX = rect.width / 2;
-            const centerY = rect.height / 2;
-            
-            const deltaX = (x - centerX) / centerX;
-            const deltaY = (y - centerY) / centerY;
-            
-            const maxTilt = Math.max(1.5, Math.min(10, 1800 / (rect.width + rect.height)));
-            const rotateX = (-deltaY * maxTilt).toFixed(2);
-            const rotateY = (deltaX * maxTilt).toFixed(2);
-            
-            element.classList.add('is-tilting');
-            element.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.03, 1.03, 1.03)`;
-        };
-        
-        const onMouseLeave = () => {
-            element.classList.remove('is-tilting');
-            element.style.transform = '';
-        };
-        
-        element.addEventListener('mousemove', onMouseMove);
-        element.addEventListener('mouseleave', onMouseLeave);
     };
 
     // --- Editorial Fine-Art Lightbox Logic ---
@@ -333,7 +301,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = docSnap.data();
                 if (data.urls && Array.isArray(data.urls) && data.urls.length > 0) {
                     const archivedUrls = Array.isArray(data.archivedUrls) ? data.archivedUrls : (Array.isArray(data.archived_photos) ? data.archived_photos : []);
-                    const allImagesArchived = data.urls.every(url => archivedUrls.includes(url));
+                    const archived = new Set(archivedUrls);
+                    const allImagesArchived = data.urls.every(url => archived.has(url));
 
                     // Include if explicitly marked archived OR if every single image is archived
                     if (data.archived === true || allImagesArchived) {
@@ -625,123 +594,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // ==========================================================================
     // FLOW VIEW — SMART SEAMLESS MASONRY ENGINE (Archived Sets)
     // ==========================================================================
-    let masonryRaf = null;
-    const scheduleMasonryLayout = () => {
-        if (masonryRaf) cancelAnimationFrame(masonryRaf);
-        masonryRaf = requestAnimationFrame(() => {
-            if (currentView === 'flow' && flowContainer) {
-                layoutMasonry();
-            }
-        });
-    };
-
-    const layoutMasonry = () => {
-        if (!flowContainer) return;
-        const items = Array.from(flowContainer.querySelectorAll('.masonry-item'));
-        if (items.length === 0) return;
-
-        const containerWidth = flowContainer.getBoundingClientRect().width;
-        if (!containerWidth) return;
-
-        const isMobile = window.innerWidth <= 500;
-        const isTablet = window.innerWidth <= 800;
-        const isSmallScreen = window.innerWidth <= 1050;
-        const isMediumScreen = window.innerWidth <= 1250;
-
-        let numCols = FLOW_VIEW_MAX_COLUMNS;
-        if (isTablet || isMobile) {
-            numCols = Math.min(2, FLOW_VIEW_MAX_COLUMNS);
-        } else if (isSmallScreen) {
-            numCols = Math.min(3, FLOW_VIEW_MAX_COLUMNS);
-        } else if (isMediumScreen && FLOW_VIEW_MAX_COLUMNS > 4) {
-            numCols = 4;
-        } else if (window.innerWidth <= 1500 && FLOW_VIEW_MAX_COLUMNS > 5) {
-            numCols = 5;
-        }
-
-        const gap = isMobile ? 8 : (isTablet ? 12 : 16);
-        const colWidth = (containerWidth - (numCols - 1) * gap) / numCols;
-        const colHeights = new Array(numCols).fill(0);
-
-        flowContainer.style.position = 'relative';
-
-        items.forEach(wrapper => {
-            const img = wrapper.querySelector('img.masonry-img');
-            const ratio = (img && img.naturalWidth && img.naturalHeight && img.src && !img.src.startsWith('data:image/svg+xml'))
-                ? (img.naturalWidth / img.naturalHeight)
-                : 0.75;
-
-            const isWide = ratio > 1.35;
-            let bestCol = 0;
-            let spanCols = 1;
-
-            if (isWide && numCols >= 2) {
-                let bestPairCol = -1;
-                let bestPairTop = Infinity;
-
-                for (let c = 0; c < numCols - 1; c++) {
-                    const heightDiff = Math.abs(colHeights[c] - colHeights[c + 1]);
-                    if (heightDiff <= 20) {
-                        const pairTop = Math.max(colHeights[c], colHeights[c + 1]);
-                        if (pairTop < bestPairTop) {
-                            bestPairTop = pairTop;
-                            bestPairCol = c;
-                        }
-                    }
-                }
-
-                let minSingleCol = 0;
-                let minSingleHeight = colHeights[0];
-                for (let c = 1; c < numCols; c++) {
-                    if (colHeights[c] < minSingleHeight) {
-                        minSingleHeight = colHeights[c];
-                        minSingleCol = c;
-                    }
-                }
-
-                if (bestPairCol !== -1 && bestPairTop <= minSingleHeight + 30) {
-                    spanCols = 2;
-                    bestCol = bestPairCol;
-                } else {
-                    spanCols = 1;
-                    bestCol = minSingleCol;
-                }
-            } else {
-                let minCol = 0;
-                let minHeight = colHeights[0];
-                for (let c = 1; c < numCols; c++) {
-                    if (colHeights[c] < minHeight) {
-                        minHeight = colHeights[c];
-                        minCol = c;
-                    }
-                }
-                bestCol = minCol;
-                spanCols = 1;
-            }
-
-            const itemWidth = spanCols === 2 ? Math.round(colWidth * 2 + gap) : Math.round(colWidth);
-            const top = spanCols === 2
-                ? Math.max(colHeights[bestCol], colHeights[bestCol + 1])
-                : colHeights[bestCol];
-            const left = Math.round(bestCol * (colWidth + gap));
-            const itemHeight = Math.round(itemWidth / ratio);
-
-            wrapper.style.position = 'absolute';
-            wrapper.style.left = `${left}px`;
-            wrapper.style.top = `${top}px`;
-            wrapper.style.width = `${itemWidth}px`;
-            wrapper.style.height = `${itemHeight}px`;
-
-            const newHeight = top + itemHeight + gap;
-            colHeights[bestCol] = newHeight;
-            if (spanCols === 2) {
-                colHeights[bestCol + 1] = newHeight;
-            }
-        });
-
-        const maxHeight = Math.max(...colHeights);
-        flowContainer.style.height = `${maxHeight}px`;
-    };
+    const { layout: layoutMasonry, schedule: scheduleMasonryLayout, imageReady } = createMasonry(
+        flowContainer, FLOW_VIEW_MAX_COLUMNS, () => currentView === 'flow', false
+    );
 
     let resizeTimer = null;
     window.addEventListener('resize', () => {
@@ -784,10 +639,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         const targetSrc = img.dataset.src;
                         img.removeAttribute('data-src');
                         img.src = targetSrc;
-                        if (img.complete && img.naturalWidth > 0) {
-                            wrapper.classList.add('img-loaded');
-                            scheduleMasonryLayout();
-                        }
+                        if (img.complete) imageReady(wrapper, img);
                     }
                     observer.unobserve(wrapper);
                 }
@@ -838,23 +690,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             img.alt = cat.categoryName || 'Archived Photo';
 
-            const handleImageReady = () => {
-                if (img.naturalWidth && img.naturalHeight) {
-                    setRatio(url, img.naturalWidth / img.naturalHeight);
-                }
-                wrapper.classList.add('img-loaded');
-                scheduleMasonryLayout();
-            };
-
-            if (img.complete && img.naturalWidth > 0 && img.src && !img.src.startsWith('data:image/svg+xml')) {
-                handleImageReady();
-            } else {
-                img.addEventListener('load', () => {
-                    if (img.src && !img.src.startsWith('data:image/svg+xml')) {
-                        handleImageReady();
-                    }
-                });
-            }
+            const handleImageReady = () => imageReady(wrapper, img);
+            img.addEventListener('load', handleImageReady);
+            if (img.complete) handleImageReady();
 
             img.addEventListener('error', () => {
                 if (img.src && !img.src.startsWith('data:image/svg+xml')) {

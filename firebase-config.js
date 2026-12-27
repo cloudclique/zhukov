@@ -1,5 +1,4 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-analytics.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 // Your web app's Firebase configuration
@@ -15,7 +14,11 @@ export const firebaseConfig = {
 
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
-export const analytics = getAnalytics(app);
+// Optional analytics should not block gallery data or sign-in on slow connections.
+export let analytics = null;
+import("https://www.gstatic.com/firebasejs/10.8.1/firebase-analytics.js")
+    .then(({ getAnalytics }) => { analytics = getAnalytics(app); })
+    .catch(error => console.warn("Analytics unavailable:", error));
 
 // Initialize Firestore with robust local persistent cache (IndexedDB across tabs)
 let firestoreInstance;
@@ -50,6 +53,7 @@ export async function checkUserHasMoodboards(user, currentIsAdmin) {
         const userEmail = (user.email || '').toLowerCase();
         let has = false;
         snap.forEach(docSnap => {
+            if (has) return;
             const data = docSnap.data();
             const trusted = data.trustedUsers || [];
             const emails = (data.trustedEmails || []).map(e => (e || '').toLowerCase());

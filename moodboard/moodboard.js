@@ -2942,19 +2942,22 @@ document.addEventListener('DOMContentLoaded', () => {
         const cursorSelectionEnd = isEditingText ? activeEl.selectionEnd : null;
 
         const isMulti = selectedElementIds.size > 1;
-        const currentIds = new Set((elements || []).map(it => it.id));
+        const currentIds = new Set((elements || []).map(it => String(it.id)));
 
-        // 1. Remove DOM elements that no longer exist
+        // Index the existing nodes once instead of searching the canvas for every item.
+        const existing = new Map();
         elementsContainer.querySelectorAll('.board-element:not(.board-element-drawing)').forEach(domEl => {
             if (domEl.id === 'group-selection-box') return;
             if (!currentIds.has(domEl.dataset.id)) {
                 domEl.remove();
+            } else {
+                existing.set(domEl.dataset.id, domEl);
             }
         });
 
         // 2. Update existing elements or create new ones
         (elements || []).forEach(item => {
-            let el = elementsContainer.querySelector(`.board-element[data-id="${item.id}"]`);
+            let el = existing.get(String(item.id));
             const isSelected = selectedElementIds.has(item.id) || item.id === selectedElementId;
 
             if (el) {
@@ -3130,6 +3133,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             elementsContainer.appendChild(el);
+            existing.set(el.dataset.id, el);
         });
 
         // Also update selection visuals & bounding box
@@ -3947,8 +3951,10 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             let allPhotos = [];
 
-            // 1. Fetch Single Shots
-            const singleSnap = await getDocs(collection(db, 'single_shots'));
+            const [singleSnap, setsSnap] = await Promise.all([
+                getDocs(collection(db, 'single_shots')),
+                getDocs(collection(db, 'photo_sets'))
+            ]);
             singleSnap.forEach(docSnap => {
                 const data = docSnap.data();
                 if (data.url) {
@@ -3963,8 +3969,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            // 2. Fetch Photo Sets
-            const setsSnap = await getDocs(collection(db, 'photo_sets'));
             const categoriesFound = new Set(['Single Shots']);
 
             setsSnap.forEach(docSnap => {

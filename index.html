@@ -10,21 +10,21 @@
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <link rel="preload" as="image" id="hero-preload-link"
-        href="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
-        fetchpriority="high" type="image/webp">
     <script>
+        // Choose one cover before the browser starts downloading it.
         (function () {
+            var url = 'https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp';
             try {
-                var cached = localStorage.getItem('zhukov_mem_home_hero_image');
-                if (cached) {
-                    var parsed = JSON.parse(cached);
-                    if (parsed && parsed.data) {
-                        var l = document.getElementById('hero-preload-link');
-                        if (l) l.href = parsed.data;
-                    }
-                }
+                var cached = JSON.parse(localStorage.getItem('zhukov_mem_home_hero_image'));
+                if (cached && cached.data) url = cached.data;
             } catch (e) { }
+            var link = document.createElement('link');
+            link.id = 'hero-preload-link';
+            link.rel = 'preload';
+            link.as = 'image';
+            link.fetchPriority = 'high';
+            link.href = url;
+            document.head.appendChild(link);
         })();
     </script>
     <link rel="stylesheet" href="/styles.css?v=74">
@@ -33,7 +33,9 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;600&display=swap"
         rel="stylesheet">
-    <script src="/site-components.js?v=46"></script>
+    <link rel="modulepreload" href="/script.js?v=75">
+    <link rel="modulepreload" href="/firebase-config.js">
+    <script src="/site-components.js?v=47"></script>
 </head>
 
 <body class="editorial-body">
@@ -60,25 +62,16 @@
 
             <!-- Diagonal Full Bleed Image Filling the Cutout Area on the Right -->
             <div class="hero-diagonal-cut-wrapper" id="hero-img-container">
-                <img src="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
-                    alt="High Fashion Editorial Cover" loading="eager" fetchpriority="high" decoding="async"
+                <img alt="High Fashion Editorial Cover" loading="eager" fetchpriority="high" decoding="async"
                     width="1920" height="1224" id="hero-img">
                 <script>
-                    (function () {
-                        try {
-                            var cached = localStorage.getItem('zhukov_mem_home_hero_image');
-                            if (cached) {
-                                var parsed = JSON.parse(cached);
-                                if (parsed && parsed.data) {
-                                    var img = document.getElementById('hero-img');
-                                    if (img && parsed.data && img.src !== parsed.data) {
-                                        img.src = parsed.data;
-                                    }
-                                }
-                            }
-                        } catch (e) { }
-                    })();
+                    document.getElementById('hero-img').src = document.getElementById('hero-preload-link').href;
                 </script>
+                <noscript>
+                    <style>#hero-img { display: none; }</style>
+                    <img src="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
+                        alt="High Fashion Editorial Cover" width="1920" height="1224">
+                </noscript>
                 <button class="slot-edit-btn hero-edit-btn" id="hero-edit-btn" style="display: none;"
                     title="Change hero cover image" aria-label="Change hero cover image">✏️</button>
             </div>
@@ -353,7 +346,7 @@
         </div>
     </div>
 
-    <script type="module" src="/script.js?v=74"></script>
+    <script type="module" src="/script.js?v=75"></script>
 </body>
 
 </html>

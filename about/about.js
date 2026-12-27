@@ -256,9 +256,20 @@ function initColorPalettePicker() {
         }
     }
 
-    // Full render update
+    // Moving the handles does not change any of the ring's 360 segments.
+    let drawnSaturation, drawnLuminance;
+    let paletteFrame = null;
+    function schedulePaletteUpdate() {
+        if (paletteFrame === null) paletteFrame = requestAnimationFrame(updateAll);
+    }
+
     function updateAll() {
-        drawHueRing();
+        paletteFrame = null;
+        if (saturation !== drawnSaturation || luminance !== drawnLuminance) {
+            drawHueRing();
+            drawnSaturation = saturation;
+            drawnLuminance = luminance;
+        }
         updateOverlay();
         updateSwatches();
         updateSliderTracks();
@@ -288,7 +299,7 @@ function initColorPalettePicker() {
         if (angle < 0) angle += 360;
 
         baseHue = Math.round(angle);
-        updateAll();
+        schedulePaletteUpdate();
     }
 
     // Pointer and Native Touch event listeners on wheel for silky-smooth mobile & desktop tracking
@@ -347,7 +358,7 @@ function initColorPalettePicker() {
             const targetIndex = modes.indexOf(targetMode);
             if (targetIndex !== -1) {
                 currentModeIndex = targetIndex;
-                updateAll();
+                schedulePaletteUpdate();
             }
         });
     });
@@ -356,7 +367,7 @@ function initColorPalettePicker() {
     if (satSlider) {
         satSlider.addEventListener('input', (e) => {
             saturation = parseInt(e.target.value, 10);
-            updateAll();
+            schedulePaletteUpdate();
         });
     }
 
@@ -364,7 +375,7 @@ function initColorPalettePicker() {
     if (lumSlider) {
         lumSlider.addEventListener('input', (e) => {
             luminance = parseInt(e.target.value, 10);
-            updateAll();
+            schedulePaletteUpdate();
         });
     }
 

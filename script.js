@@ -1,3 +1,4 @@
+import { attachTiltEffect } from "./photo-tilt.js";
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, updateDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db, checkUserHasMoodboards } from "./firebase-config.js";
@@ -142,41 +143,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Horizontal alternating pattern: 8 featured image slots
     const SLOT_COUNT = 8;
     let gallerySlots = []; // Array of { url, aspectRatio, setName }
-
-    // --- 3D Tilt Effect Helper (Mouse / Desktop Only) ---
-    const isHoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const attachTiltEffect = (element) => {
-        if (!isHoverCapable) return;
-        element.classList.add('tilt-card');
-        
-        const onMouseMove = (e) => {
-            const rect = element.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            
-            const centerX = rect.width / 2;
-            const centerY = rect.height / 2;
-            
-            const deltaX = (x - centerX) / centerX;
-            const deltaY = (y - centerY) / centerY;
-            
-            // Scale tilt inversely with element size — big images tilt less
-            const maxTilt = Math.max(1.5, Math.min(10, 1800 / (rect.width + rect.height)));
-            const rotateX = (-deltaY * maxTilt).toFixed(2);
-            const rotateY = (deltaX * maxTilt).toFixed(2);
-            
-            element.classList.add('is-tilting');
-            element.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.03, 1.03, 1.03)`;
-        };
-        
-        const onMouseLeave = () => {
-            element.classList.remove('is-tilting');
-            element.style.transform = '';
-        };
-        
-        element.addEventListener('mousemove', onMouseMove);
-        element.addEventListener('mouseleave', onMouseLeave);
-    };
 
     // --- Editorial Fine-Art Lightbox Logic ---
     let lastLightboxOpenTime = 0;
@@ -1392,6 +1358,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Combined auth state: update UI buttons + admin status + gallery
     onAuthStateChanged(auth, async (user) => {
+        const wasAdmin = currentIsAdmin;
         if (user) {
             localStorage.setItem('zhukov_logged_in', 'true');
             try {
@@ -1420,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.updateHeaderAuthState(null, false, false);
             }
         }
-        renderGallerySlots();
+        if (wasAdmin !== currentIsAdmin) renderGallerySlots();
         if (heroEditBtn) {
             heroEditBtn.style.display = currentIsAdmin ? 'flex' : 'none';
         }

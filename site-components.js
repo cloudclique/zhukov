@@ -373,6 +373,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         // Instant Link Prefetching for 0ms transitions across site
         document.querySelectorAll('.vogue-nav-links a').forEach(link => {
             const prefetchTarget = () => {
+                const connection = navigator.connection;
+                if (connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType)) return;
                 const href = link.getAttribute('href');
                 if (href && href.startsWith('/') && !document.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
                     const prefetch = document.createElement('link');
@@ -614,10 +616,6 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         }
 
         function onScroll() {
-            if (isTouchMode) {
-                updateTouchHeaderTransform();
-                return;
-            }
             if (!ticking) {
                 requestAnimationFrame(updateScrollState);
                 ticking = true;
@@ -1024,8 +1022,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         isFetchingTemplates = true;
         try {
             const [resH, resF] = await Promise.all([
-                fetch('/header.html').catch(() => null),
-                fetch('/footer.html').catch(() => null)
+                fetch('/header.html', { priority: 'low' }).catch(() => null),
+                fetch('/footer.html', { priority: 'low' }).catch(() => null)
             ]);
             if (resH && resH.ok) {
                 const textH = await resH.text();
@@ -1743,6 +1741,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     // Stale-while-revalidate background sync with Firestore cloud settings (deduplicated & session-throttled)
     let isSyncingBanners = false;
     async function syncCloudBanners(force = false) {
+        if (/^\/(moodboard|mood-dash)(?:\/|\.|$)/i.test(location.pathname)) return;
         if (isSyncingBanners) return;
         if (!force) {
             try {
@@ -1811,7 +1810,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     window.addEventListener('orientationchange', () => updateBannerSlots(), { passive: true });
     window.addEventListener('load', () => updateBannerSlots(), { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) updateBannerSlots(); });
-    setInterval(() => updateBannerSlots(), 45000); // Periodically check for scheduled banner starts and expirations
+    setInterval(() => { if (!document.hidden) updateBannerSlots(); }, 45000); // Periodically check for scheduled banner starts and expirations
 
     const bannerMobileMql = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
     if (bannerMobileMql) {

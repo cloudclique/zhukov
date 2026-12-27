@@ -170,6 +170,22 @@ export function registerSiteServiceWorker() {
         window.addEventListener('load', () => {
             navigator.serviceWorker.register('/sw.js', { scope: '/' })
                 .then(reg => {
+                    const connection = navigator.connection;
+                    const constrained = () => connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType);
+                    let lastWorker;
+                    let wasConstrained;
+                    function warmPages() {
+                        const worker = navigator.serviceWorker.controller || reg.active;
+                        const limited = Boolean(constrained());
+                        if (!worker || (worker === lastWorker && (limited || !wasConstrained))) return;
+                        lastWorker = worker;
+                        wasConstrained = limited;
+                        worker.postMessage({ type: 'warm-pages', constrained: limited });
+                    }
+                    navigator.serviceWorker.addEventListener('controllerchange', warmPages);
+                    connection?.addEventListener?.('change', warmPages);
+                    navigator.serviceWorker.ready.then(warmPages);
+
                     reg.onupdatefound = () => {
                         const installingWorker = reg.installing;
                         if (installingWorker) {

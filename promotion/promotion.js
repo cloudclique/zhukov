@@ -633,7 +633,6 @@ function findPresetByQuery(query) {
 // ── 1. Initialization ─────────────────────────────────────────────────────
 function initPromotionApp() {
     initPromotionAuth();
-    loadAllPresets();
     loadPageData();
     renderPage();
     setupAdminControls();
@@ -4137,9 +4136,14 @@ async function loadPresetsFromFirestore() {
     try {
         let loadedFromCloud = false;
 
-        // 1. Fetch settings/promotion_presets
+        // Read concurrently but keep the existing merge order and independent fallbacks.
+        const [settings, promotions] = await Promise.allSettled([
+            getDoc(doc(db, 'settings', 'promotion_presets')),
+            getDocs(collection(db, 'promotions'))
+        ]);
         try {
-            const presetsSnap = await getDoc(doc(db, 'settings', 'promotion_presets'));
+            if (settings.status === 'rejected') throw settings.reason;
+            const presetsSnap = settings.value;
             if (presetsSnap.exists() && Array.isArray(presetsSnap.data()?.presets) && presetsSnap.data().presets.length > 0) {
                 const cloudPresets = presetsSnap.data().presets;
                 const localMap = new Map(savedPresets.map(p => [p.slug, p]));
@@ -4155,7 +4159,8 @@ async function loadPresetsFromFirestore() {
 
         // 2. Fetch /promotions collection documents
         try {
-            const collSnap = await getDocs(collection(db, 'promotions'));
+            if (promotions.status === 'rejected') throw promotions.reason;
+            const collSnap = promotions.value;
             if (!collSnap.empty) {
                 const localMap = new Map(savedPresets.map(p => [p.slug, p]));
                 collSnap.forEach(snap => {
@@ -5081,7 +5086,8 @@ function updateAllCountdowns() {
         if (secsEl) secsEl.textContent = String(secs).padStart(2, '0');
     });
 }
-setInterval(updateAllCountdowns, 1000);
+setInterval(() => { if (!document.hidden) updateAllCountdowns(); }, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updateAllCountdowns(); });
 
 // ── 12. Modals Universal Handlers & Keyboard Shortcuts ───────────────────
 window.closeAllModals = function () {

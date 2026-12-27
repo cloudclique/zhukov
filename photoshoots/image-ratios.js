@@ -13,8 +13,9 @@ try {
 
 let saveTimer = null;
 const scheduleSave = () => {
-    clearTimeout(saveTimer);
+    if (saveTimer !== null) return;
     saveTimer = setTimeout(() => {
+        saveTimer = null;
         try {
             const keys = Object.keys(store);
             if (keys.length > MAX_ENTRIES) {
@@ -38,27 +39,6 @@ export const setRatio = (url, ratio) => {
     scheduleSave();
 };
 
-// Resolves once ratios for the given URLs are known (or after timeoutMs).
-// Non-blocking helper; capped at max 6 probes to never saturate mobile network.
-export const preloadRatios = (urls, timeoutMs = 600) => {
-    const pending = (urls || []).filter(u => u && !getRatio(u)).slice(0, 6);
-    if (pending.length === 0) return Promise.resolve();
-
-    const loads = pending.map(url => new Promise(resolve => {
-        const probe = new Image();
-        probe.decoding = 'async';
-        probe.onload = () => {
-            if (probe.naturalWidth && probe.naturalHeight) {
-                setRatio(url, probe.naturalWidth / probe.naturalHeight);
-            }
-            resolve();
-        };
-        probe.onerror = () => resolve();
-        probe.src = url;
-    }));
-
-    return Promise.race([
-        Promise.all(loads),
-        new Promise(resolve => setTimeout(resolve, timeoutMs))
-    ]);
-};
+// Older cached gallery modules still import this name during a worker upgrade.
+// The thumbnail load handlers already measure these images.
+export const preloadRatios = () => Promise.resolve();

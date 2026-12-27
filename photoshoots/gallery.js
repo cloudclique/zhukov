@@ -1,8 +1,10 @@
+import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
-import { getRatio, setRatio, preloadRatios } from "./image-ratios.js";
+import { setRatio } from "./image-ratios.js";
+import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
 
@@ -63,7 +65,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Firebase Authentication Logic ---
+    let initialAuthPending = true;
+    let loadFailed = false;
     onAuthStateChanged(auth, async (user) => {
+        const previousAdmin = isAdmin;
+        const initial = initialAuthPending;
+        initialAuthPending = false;
         if (user) {
             localStorage.setItem('zhukov_logged_in', 'true');
             try {
@@ -84,7 +91,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.updateHeaderAuthState) {
                 window.updateHeaderAuthState(user, isAdmin);
             }
-            if (categoryId) loadGallery({ skipIfUnchanged: true });
         } else {
             localStorage.removeItem('zhukov_logged_in');
             isAdmin = false;
@@ -93,7 +99,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (window.updateHeaderAuthState) {
                 window.updateHeaderAuthState(null, false);
             }
-            if (categoryId) loadGallery({ skipIfUnchanged: true });
+        }
+
+        // Initial load already started with the cached role. Refresh on a role change,
+        // a subsequent sign-in/out, or a read that failed before auth was ready.
+        if (categoryId && (!initial || previousAdmin !== isAdmin || loadFailed)) {
+            loadGallery({ skipIfUnchanged: true });
         }
     });
 
@@ -111,41 +122,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             signOut(auth).catch(error => console.error(error));
         }
     });
-
-    // --- 3D Tilt Effect Helper (Mouse / Desktop Only) ---
-    const isHoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const attachTiltEffect = (element) => {
-        if (!isHoverCapable) return;
-        element.classList.add('tilt-card');
-
-        const onMouseMove = (e) => {
-            const rect = element.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-
-            const centerX = rect.width / 2;
-            const centerY = rect.height / 2;
-
-            const deltaX = (x - centerX) / centerX;
-            const deltaY = (y - centerY) / centerY;
-
-            // Scale tilt inversely with element size — big images tilt less
-            const maxTilt = Math.max(1.5, Math.min(10, 1800 / (rect.width + rect.height)));
-            const rotateX = (-deltaY * maxTilt).toFixed(2);
-            const rotateY = (deltaX * maxTilt).toFixed(2);
-
-            element.classList.add('is-tilting');
-            element.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.03, 1.03, 1.03)`;
-        };
-
-        const onMouseLeave = () => {
-            element.classList.remove('is-tilting');
-            element.style.transform = '';
-        };
-
-        element.addEventListener('mousemove', onMouseMove);
-        element.addEventListener('mouseleave', onMouseLeave);
-    };
 
     // --- Editorial Fine-Art Lightbox Logic ---
     let lastLightboxOpenTime = 0;
@@ -265,6 +241,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
+    // Keep one observer and one resize handler across reloads and admin edits.
+    let galleryViewportObserver = null;
+    const { layout: layoutMasonry, imageReady } = createMasonry(
+        gridContainer, FLOW_VIEW_MAX_COLUMNS, () => currentRatioMode !== '1:1' && !gridContainer.firstElementChild?.classList.contains('skeleton')
+    );
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(layoutMasonry, 100);
+    });
+
     // --- Fetch & Render Data ---
     let loadGalleryReqId = 0;
 
@@ -277,6 +264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const currentReqId = ++loadGalleryReqId;
+        loadFailed = false;
         const cacheKey = `gallery_${categoryId}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
         // Helper to escape HTML
@@ -307,6 +295,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 1. Instant Cache Render (0ms delay on repeat visits)
         const cached = getCachedData(cacheKey);
+        const previewImages = new Map();
         if (!cached) {
             // Skeleton Loading State on cold load
             loadingState.style.display = 'none';
@@ -315,11 +304,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="skeleton skeleton-meta" style="width: 200px;"></div>
             `;
 
-            gridContainer.innerHTML = '';
             const spans = [20, 25, 18, 30, 22, 28, 19, 24, 27, 21, 26, 23];
-            spans.forEach(span => {
-                gridContainer.innerHTML += `<div class="masonry-item skeleton" style="grid-row: span ${span}; min-height: ${span * 10}px; border-radius: 12px;"></div>`;
-            });
+            gridContainer.innerHTML = spans.map(span =>
+                `<div class="masonry-item skeleton" style="grid-row: span ${span}; min-height: ${span * 10}px; border-radius: 12px;"></div>`
+            ).join('');
         } else if (cached && Array.isArray(cached.urls) && !gridContainer.querySelector('.masonry-item:not(.skeleton)')) {
             loadingState.style.display = 'none';
             const cachedDesc = cached.description ? formatDescription(cached.description) : '';
@@ -346,19 +334,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const derivedThumb = (typeof u === 'string' && u.endsWith('.webp') && !u.endsWith('_thumb.webp'))
                     ? u.replace(/\.webp$/i, '_thumb.webp')
                     : u;
-                img.src = derivedThumb;
                 img.loading = idx < 6 ? 'eager' : 'lazy';
                 img.decoding = 'async';
                 if (idx < 6) img.setAttribute('fetchpriority', 'high');
-                img.addEventListener('load', () => wrapper.classList.add('img-loaded'), { once: true });
-                img.addEventListener('error', () => {
-                    if (img.src !== u) img.src = u;
-                    wrapper.classList.add('img-loaded');
-                }, { once: true });
+                img.onload = () => imageReady(wrapper, img);
+                img.onerror = () => {
+                    img.onerror = null;
+                    if (img.getAttribute('src') !== u) img.src = u;
+                    else wrapper.classList.add('img-loaded');
+                };
+                const src = cached.previewThumbs?.[idx] || derivedThumb;
+                previewImages.set(u, { img, src });
+                img.src = src;
                 wrapper.addEventListener('click', () => openLightbox(img, cached.categoryName || 'GALLERY', categoryId, ''));
                 wrapper.appendChild(img);
                 gridContainer.appendChild(wrapper);
             });
+            layoutMasonry();
         }
 
         try {
@@ -382,6 +374,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     getDocs(collection(db, 'single_shots')),
                     getDoc(doc(db, 'settings', 'single_shots_order')).catch(() => null)
                 ]);
+                if (currentReqId !== loadGalleryReqId) return;
                 categoryName = (orderDoc && orderDoc.exists() && (orderDoc.data().categoryName || orderDoc.data().name))
                     ? (orderDoc.data().categoryName || orderDoc.data().name)
                     : "Single Shots";
@@ -428,12 +421,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 const setRef = doc(db, 'photo_sets', categoryId);
                 const setSnap = await getDoc(setRef);
+                if (currentReqId !== loadGalleryReqId) return;
 
                 if (setSnap.exists()) {
                     const data = setSnap.data();
 
                     const archivedUrls = Array.isArray(data.archivedUrls) ? data.archivedUrls : (Array.isArray(data.archived_photos) ? data.archived_photos : []);
-                    const allImagesArchived = data.urls && Array.isArray(data.urls) && data.urls.length > 0 && data.urls.every(u => archivedUrls.includes(u));
+                    archivedUrls.forEach(u => archivedUrlsSet.add(u));
+                    const allImagesArchived = Array.isArray(data.urls) && data.urls.length > 0 && data.urls.every(u => archivedUrlsSet.has(u));
                     isSetArchived = (data.archived === true) || allImagesArchived || fromArchived;
 
                     // Block non-admins from viewing archived sets or sets where all images are archived
@@ -496,7 +491,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
 
                     if (data.urls && Array.isArray(data.urls)) {
-                        archivedUrls.forEach(u => archivedUrlsSet.add(u));
                         allLoadedUrls = [...data.urls].reverse(); // Show newest to oldest
 
                         if (!isAdmin) {
@@ -519,7 +513,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 metaInfo,
                 description,
                 urls,
-                archivedUrls: Array.from(archivedUrlsSet)
+                archivedUrls: Array.from(archivedUrlsSet),
+                previewThumbs: urls.slice(0, 12).map(url => photoThumbMap.get(url) || url)
             };
 
             // Avoid tearing down and rebuilding an identical grid (causes visible flicker)
@@ -1717,132 +1712,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             });
 
-            let galleryMasonryRaf = null;
-            const scheduleMasonryLayout = () => {
-                if (currentRatioMode === '1:1') return;
-                if (galleryMasonryRaf) cancelAnimationFrame(galleryMasonryRaf);
-                galleryMasonryRaf = requestAnimationFrame(() => {
-                    galleryMasonryRaf = null;
-                    layoutMasonry();
-                });
-            };
-
-            const layoutMasonry = () => {
-                if (currentRatioMode === '1:1') return;
-
-                const items = Array.from(gridContainer.querySelectorAll('.masonry-item'));
-                if (items.length === 0) return;
-
-                const containerWidth = gridContainer.getBoundingClientRect().width;
-                if (!containerWidth) return;
-
-                const isMobile = window.innerWidth <= 500;
-                const isTablet = window.innerWidth <= 800;
-                const isSmallScreen = window.innerWidth <= 1050;
-                const isMediumScreen = window.innerWidth <= 1250;
-
-                let numCols = FLOW_VIEW_MAX_COLUMNS;
-                if (isTablet || isMobile) {
-                    numCols = Math.min(2, FLOW_VIEW_MAX_COLUMNS);
-                } else if (isSmallScreen) {
-                    numCols = Math.min(3, FLOW_VIEW_MAX_COLUMNS);
-                } else if (isMediumScreen && FLOW_VIEW_MAX_COLUMNS > 4) {
-                    numCols = 4;
-                } else if (window.innerWidth <= 1500 && FLOW_VIEW_MAX_COLUMNS > 5) {
-                    numCols = 5;
-                }
-
-                const gap = isMobile ? 8 : (isTablet ? 12 : 16);
-                const colWidth = (containerWidth - (numCols - 1) * gap) / numCols;
-                const colHeights = new Array(numCols).fill(0);
-
-                gridContainer.style.position = 'relative';
-
-                items.forEach(wrapper => {
-                    const img = wrapper.querySelector('img.masonry-img');
-                    // Accurate natural aspect ratio (fallback 0.75 for portrait placeholders)
-                    let ratio = (img && img.naturalWidth && img.naturalHeight && img.src && !img.src.startsWith('data:image/svg+xml'))
-                        ? (img.naturalWidth / img.naturalHeight)
-                        : 0;
-                    if (!ratio && img) ratio = getRatio(img.dataset.fullUrl);
-                    if (!ratio) ratio = 0.75;
-
-                    // Intelligent 2-column feature span:
-                    // Only span 2 columns if adjacent columns are level (<= 20px difference) so NO GAP is ever created!
-                    const isWide = ratio > 1.35;
-                    let bestCol = 0;
-                    let spanCols = 1;
-
-                    if (isWide && numCols >= 2) {
-                        let bestPairCol = -1;
-                        let bestPairTop = Infinity;
-
-                        for (let c = 0; c < numCols - 1; c++) {
-                            const heightDiff = Math.abs(colHeights[c] - colHeights[c + 1]);
-                            if (heightDiff <= 20) {
-                                const pairTop = Math.max(colHeights[c], colHeights[c + 1]);
-                                if (pairTop < bestPairTop) {
-                                    bestPairTop = pairTop;
-                                    bestPairCol = c;
-                                }
-                            }
-                        }
-
-                        let minSingleCol = 0;
-                        let minSingleHeight = colHeights[0];
-                        for (let c = 1; c < numCols; c++) {
-                            if (colHeights[c] < minSingleHeight) {
-                                minSingleHeight = colHeights[c];
-                                minSingleCol = c;
-                            }
-                        }
-
-                        if (bestPairCol !== -1 && bestPairTop <= minSingleHeight + 30) {
-                            spanCols = 2;
-                            bestCol = bestPairCol;
-                        } else {
-                            spanCols = 1;
-                            bestCol = minSingleCol;
-                        }
-                    } else {
-                        let minCol = 0;
-                        let minHeight = colHeights[0];
-                        for (let c = 1; c < numCols; c++) {
-                            if (colHeights[c] < minHeight) {
-                                minHeight = colHeights[c];
-                                minCol = c;
-                            }
-                        }
-                        bestCol = minCol;
-                        spanCols = 1;
-                    }
-
-                    const itemWidth = spanCols === 2 ? Math.round(colWidth * 2 + gap) : Math.round(colWidth);
-                    const top = spanCols === 2
-                        ? Math.max(colHeights[bestCol], colHeights[bestCol + 1])
-                        : colHeights[bestCol];
-                    const left = Math.round(bestCol * (colWidth + gap));
-                    const itemHeight = Math.round(itemWidth / ratio);
-
-                    wrapper.style.position = 'absolute';
-                    wrapper.style.left = `${left}px`;
-                    wrapper.style.top = `${top}px`;
-                    wrapper.style.width = `${itemWidth}px`;
-                    wrapper.style.height = `${itemHeight}px`;
-                    wrapper.style.gridColumn = '';
-                    wrapper.style.gridRow = '';
-
-                    const newHeight = top + itemHeight + gap;
-                    colHeights[bestCol] = newHeight;
-                    if (spanCols === 2) {
-                        colHeights[bestCol + 1] = newHeight;
-                    }
-                });
-
-                const maxHeight = Math.max(...colHeights);
-                gridContainer.style.height = `${maxHeight}px`;
-            };
-
             let draggedIndex = null;
             let isTouchDragging = false;
             let lastTouchDragEndTime = 0;
@@ -2037,18 +1906,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.addEventListener('touchcancel', cleanupTouchDrag, { passive: false });
             };
 
-            let galleryViewportObserver = null;
-
             const renderGrid = () => {
-                gridContainer.innerHTML = ''; // clear
-
+                galleryViewportObserver?.disconnect();
+                const grid = document.createDocumentFragment();
                 if (currentUrls.length === 0) {
                     gridContainer.innerHTML = `<div style="text-align: center; color: #94a3b8; width: 100%;">No photos in this set.</div>`;
+                    previewImages.clear();
                     return;
-                }
-
-                if (galleryViewportObserver) {
-                    galleryViewportObserver.disconnect();
                 }
 
                 galleryViewportObserver = new IntersectionObserver((entries, observer) => {
@@ -2060,12 +1924,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 const targetSrc = img.dataset.src;
                                 img.removeAttribute('data-src');
                                 img.src = targetSrc;
-                                if (img.complete && img.naturalWidth > 0) {
-                                    wrapper.classList.add('img-loaded');
-                                    if (currentRatioMode !== '1:1') {
-                                        scheduleMasonryLayout();
-                                    }
-                                }
+                                if (img.complete) imageReady(wrapper, img);
                             }
                             observer.unobserve(wrapper);
                         }
@@ -2091,43 +1950,33 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const thumbUrl = photoThumbMap.get(url) || null;
                     const displaySrc = thumbUrl || url;
 
-                    const img = document.createElement('img');
+                    // Keep the preview's decoded pixels or in-flight request when the
+                    // fresh document confirms the same image and thumbnail.
+                    const preview = previewImages.get(url);
+                    const reuse = preview && preview.src === displaySrc;
+                    const img = reuse ? preview.img : document.createElement('img');
+                    previewImages.delete(url);
                     img.className = 'masonry-img';
                     img.dataset.fullUrl = url;
-                    img.dataset.src = displaySrc;
-
-                    if (isPriority) {
-                        img.src = displaySrc;
+                    if (reuse) {
+                        img.onload = img.onerror = null;
+                        if (isPriority) img.loading = 'eager';
+                    } else if (isPriority) {
                         img.loading = 'eager';
                         img.decoding = 'async';
                         img.setAttribute('fetchpriority', 'high');
-                        img.removeAttribute('data-src');
+                        img.src = displaySrc;
                     } else {
+                        img.dataset.src = displaySrc;
                         img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'%3E%3C/svg%3E";
                         img.loading = 'lazy';
                         img.decoding = 'async';
                         img.setAttribute('fetchpriority', 'low');
                     }
 
-                    const handleImageReady = () => {
-                        if (img.naturalWidth && img.naturalHeight) {
-                            setRatio(url, img.naturalWidth / img.naturalHeight);
-                        }
-                        wrapper.classList.add('img-loaded');
-                        if (currentRatioMode !== '1:1') {
-                            scheduleMasonryLayout();
-                        }
-                    };
-
-                    if (img.complete && img.naturalWidth > 0 && img.src && !img.src.startsWith('data:image/svg+xml')) {
-                        handleImageReady();
-                    } else {
-                        img.addEventListener('load', () => {
-                            if (img.src && !img.src.startsWith('data:image/svg+xml')) {
-                                handleImageReady();
-                            }
-                        });
-                    }
+                    const handleImageReady = () => imageReady(wrapper, img);
+                    img.addEventListener('load', handleImageReady);
+                    if (img.complete) handleImageReady();
 
                     img.addEventListener('error', () => {
                         if (img.src && !img.src.startsWith('data:image/svg+xml')) {
@@ -2372,40 +2221,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                         });
                     }
 
-                    gridContainer.appendChild(wrapper);
+                    grid.appendChild(wrapper);
                 });
 
-                // Instantly reveal and observe cards without blocking on preloadRatios!
-                const observer = galleryViewportObserver;
-                const wrappers = Array.from(gridContainer.querySelectorAll('.masonry-item'));
-                if (currentRatioMode !== '1:1') {
-                    layoutMasonry();
-                }
-                wrappers.forEach(w => observer.observe(w));
-
-                // Background preload of first few ratios if unknown, non-blocking
-                if (currentRatioMode !== '1:1') {
-                    preloadRatios(currentUrls.slice(0, 8)).then(() => {
-                        if (observer === galleryViewportObserver) {
-                            layoutMasonry();
-                        }
-                    });
-                }
+                gridContainer.replaceChildren(grid);
+                previewImages.clear();
+                layoutMasonry();
+                gridContainer.querySelectorAll('img.masonry-img[data-src]').forEach(img => {
+                    galleryViewportObserver.observe(img.parentElement);
+                });
             };
 
             renderGrid();
 
-            // Handle Resize - recalculate masonry layout since column widths change
-            let resizeTimer;
-            window.addEventListener('resize', () => {
-                clearTimeout(resizeTimer);
-                resizeTimer = setTimeout(() => {
-                    if (currentRatioMode === '1:1') return;
-                    layoutMasonry();
-                }, 100);
-            });
-
         } catch (error) {
+            if (currentReqId !== loadGalleryReqId) return;
+            loadFailed = true;
             console.error("Error loading gallery:", error);
             loadingState.innerText = "An error occurred while loading the gallery.";
         }

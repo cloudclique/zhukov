@@ -274,7 +274,8 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('zhukov_is_admin', currentIsAdmin ? 'true' : 'false');
 
             if (window.updateHeaderAuthState) {
-                window.updateHeaderAuthState(user, currentIsAdmin);
+                // The dashboard refresh below already checks membership for the header.
+                window.updateHeaderAuthState(user, currentIsAdmin, localStorage.getItem('zhukov_has_moodboards') === 'true');
             }
 
             if (btnCreateBoard) {
