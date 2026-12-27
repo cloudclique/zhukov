@@ -496,6 +496,34 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         return 'home';
     }
 
+    // Keep the current account in memory. Never show a previous visitor's count
+    // while Firebase is restoring the sign-in state.
+    let basketAccount = null;
+    const basketKey = user => 'zhukov_basket_v1_' + user.uid;
+    function basketIds(user) {
+        const ids = JSON.parse(localStorage.getItem(basketKey(user)) || '[]');
+        return Array.isArray(ids)
+            ? [...new Set(ids.filter(id => typeof id === 'string' && id && !id.includes('/')))] : [];
+    }
+    function updateBasketIcon() {
+        const link = document.getElementById('header-basket');
+        if (!link) return;
+        link.hidden = !basketAccount;
+        let count = 0;
+        if (basketAccount) {
+            try { count = basketIds(basketAccount).length; } catch { /* Storage is optional. */ }
+        }
+        const label = window.zhLocale.text('Basket') + ' (' + count + ')';
+        link.title = label;
+        link.setAttribute('aria-label', label);
+        link.querySelector('span').textContent = count > 99 ? '99+' : String(count);
+    }
+    window.zhBasket = Object.freeze({ key: basketKey, ids: basketIds, refresh: updateBasketIcon });
+    window.addEventListener('storage', event => {
+        if (basketAccount && (!event.key || event.key === basketKey(basketAccount))) updateBasketIcon();
+    });
+    window.addEventListener('pageshow', updateBasketIcon);
+
     // Initialize Header Interactions (Mobile Menu, Shrink on Scroll, Active Links)
     function initHeaderBehavior() {
         const header = document.getElementById('vogue-header');
@@ -516,15 +544,15 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             topBarCenter.textContent = title;
         }
 
-        const links = header?.querySelector('.vogue-nav-links');
-        if (links && !links.querySelector('[data-nav="basket"]')) {
+        if (logoutBtn && !header.querySelector('#header-basket')) {
             const basket = document.createElement('a');
-            basket.className = 'vogue-nav-link';
+            basket.id = 'header-basket';
             basket.href = window.zhLocale.path('/basket/');
-            basket.dataset.nav = 'basket';
-            basket.textContent = window.zhLocale.text('Basket');
-            links.append(basket);
+            if (getCurrentNavId() === 'basket') basket.setAttribute('aria-current', 'location');
+            basket.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.3 7.5h15.4L21 21H3L4.3 7.5Z"/><path d="M8.25 10V6a3.75 3.75 0 0 1 7.5 0v4"/></svg><span aria-hidden="true"></span>';
+            logoutBtn.before(basket);
         }
+        updateBasketIcon();
 
         // Set Active Nav Link
         const activeNavId = getCurrentNavId();
@@ -875,6 +903,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     // Expose Global Auth Synchronizer for Page Scripts / Firebase Listeners
     window.updateHeaderAuthState = function (user, isAdmin, hasMoodboards) {
+        basketAccount = user && !user.isAnonymous ? { uid: user.uid } : null;
+        updateBasketIcon();
         const loginBtn = document.getElementById('login-btn-header');
         const logoutBtn = document.getElementById('logout-btn');
         const uploadLink = document.getElementById('upload-nav-link');

@@ -59,15 +59,15 @@ export function priceLine(sale) {
 
 // Only identifiers are persisted. Titles, visibility and amounts come from
 // the live set when the basket or the payment review is opened.
-export const basketKey = user => 'zhukov_basket_v1_' + user.uid;
+export const basketKey = user => window.zhBasket.key(user);
 export function readBasket(user) {
     if (!user || user.isAnonymous || auth.currentUser !== user) return [];
-    const values = JSON.parse(localStorage.getItem(basketKey(user)) || '[]');
-    return [...new Set(values.filter(id => typeof id === 'string' && id && !id.includes('/')))];
+    return window.zhBasket.ids(user);
 }
 export function writeBasket(user, ids) {
     if (!user || user.isAnonymous || auth.currentUser !== user) throw Error();
     localStorage.setItem(basketKey(user), JSON.stringify([...new Set(ids)]));
+    window.zhBasket.refresh();
 }
 
 export function showOffer(container, id, data, admin = false) {
