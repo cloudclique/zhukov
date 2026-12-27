@@ -1,10 +1,10 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v116';
+const CACHE_NAME_STATIC = 'zhukov-static-v117';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=78',
-    '/gallery-data.js?v=1', '/media-access.js?v=5', '/media-access.css?v=5', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
+    '/gallery-data.js?v=1', '/media-access.d263612a8894.js?v=5', '/media-access.962f0a683bbf.css?v=5', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
 const PHOTO_ASSETS = [
@@ -12,9 +12,9 @@ const PHOTO_ASSETS = [
     '/photoshoots/delete-set-helper.js?v=2', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
-    '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=9', '/photoshoots/collection.js?v=5', '/photoshoots/set-cards.js?v=1', '/photoshoots/script.js?v=70', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery.js?v=54', ...PHOTO_ASSETS],
-    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=9', '/photoshoots/collection.js?v=5', '/photoshoots/set-cards.js?v=1', '/photoshoots/archived.js?v=68', ...PHOTO_ASSETS],
+    '/photoshoots/': ['/photoshoots/photoshoots.6995273bf83d.css?v=55', '/photoshoots/collection.cf435f6eadf2.css?v=9', '/photoshoots/collection.a82c11ab6c6e.js?v=5', '/photoshoots/set-cards.fefbaf6cb10b.js?v=1', '/photoshoots/script.29eddb51f6ae.js?v=70', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.6f9839db4c88.css?v=65', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery.1d6f2f0c61c3.js?v=54', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.6995273bf83d.css?v=55', '/photoshoots/collection.cf435f6eadf2.css?v=9', '/photoshoots/collection.a82c11ab6c6e.js?v=5', '/photoshoots/set-cards.fefbaf6cb10b.js?v=1', '/photoshoots/archived.0f0ab2713de9.js?v=68', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=75', '/about/about.js?v=75',
         '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',
