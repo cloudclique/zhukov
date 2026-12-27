@@ -5,35 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZHUKOV.studio</title>
-    <!-- Critical Hero Image Optimization (Preconnect & High-Priority Preload) -->
-    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
-    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
+    <link id="hero-preload-link" href="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798380630631_7_fbglk_1798380627077_f0151800.webp" rel="preload" as="image" fetchpriority="high">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <script>
-        // Choose one cover before the browser starts downloading it.
-        (function () {
-            var url = 'https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp';
-            try {
-                var cached = JSON.parse(localStorage.getItem('zhukov_mem_home_hero_image'));
-                if (cached && cached.data) url = cached.data;
-            } catch (e) { }
-            var link = document.createElement('link');
-            link.id = 'hero-preload-link';
-            link.rel = 'preload';
-            link.as = 'image';
-            link.fetchPriority = 'high';
-            link.href = url;
-            document.head.appendChild(link);
-        })();
-    </script>
     <link rel="stylesheet" href="/styles.css?v=75">
     <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
-    <link rel="modulepreload" href="/script.js?v=77">
+    <link rel="modulepreload" href="/script.js?v=78">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
-    <link rel="stylesheet" href="/media-access.css?v=3">
-    <script type="module" src="/media-access.js?v=3"></script>
+    <link rel="stylesheet" href="/media-access.css?v=4">
     <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/">
     <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/">
     <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/">
@@ -47,7 +28,8 @@
     <link rel="alternate" hreflang="es" href="https://zhukov.studio/es/">
     <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/">
     <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/">
-    <script src="/site-components.js?v=53"></script>
+    <script src="/site-components.js?v=53" defer></script>
+    <script type="module" src="/media-access.js?v=4"></script>
 </head>
 
 <body class="editorial-body">
@@ -73,21 +55,9 @@
             </div>
 
             <!-- Diagonal Full Bleed Image Filling the Cutout Area on the Right -->
-            <div class="hero-diagonal-cut-wrapper" id="hero-img-container">
-                <img alt="High Fashion Editorial Cover" loading="eager" fetchpriority="high" decoding="async"
-                    width="1920" height="1224" id="hero-img">
-                <script>
-                    document.getElementById('hero-img').src = document.getElementById('hero-preload-link').href;
-                </script>
-                <noscript>
-                    <style>
-                        #hero-img {
-                            display: none;
-                        }
-                    </style>
-                    <img src="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
-                        alt="High Fashion Editorial Cover" width="1920" height="1224">
-                </noscript>
+            <div class="hero-diagonal-cut-wrapper" style="background-image:url(data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoIAAUAAUAmJZgCdLoAArdzHeAA/vlTTl7W33CcT/fPkkxJ1zlOlwN2dFnf5LD4UzfPdMvTfTvvA8fVcVjNJguAAAA=);background-position:center 20%;background-size:cover" id="hero-img-container">
+                <img id="hero-img" src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798380630631_7_fbglk_1798380627077_f0151800.webp" alt="High Fashion Editorial Cover"
+                    loading="eager" fetchpriority="high" decoding="async" onload="this.style.opacity=1" onerror="this.style.opacity=0">
                 <button class="slot-edit-btn hero-edit-btn" id="hero-edit-btn" style="display: none;"
                     title="Change hero cover image" aria-label="Change hero cover image">✏️</button>
             </div>
@@ -146,7 +116,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335136950_1_cgmpn_1798335133200_349003bb.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Editorial direction preview" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -163,7 +133,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001828770_3_1igyw_1794001828549_85d855c7.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Glamour direction preview" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -180,7 +150,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001822881_0_6yh7c_1794001822847_72744dac.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Sensual direction preview" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -197,7 +167,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335135667_0_hptlu_1798335132269_2471b24c.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Cosplay direction preview" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -364,7 +334,7 @@
         </div>
     </div>
 
-    <script type="module" src="/script.js?v=77"></script>
+    <script type="module" src="/script.js?v=78"></script>
 </body>
 
 </html>

@@ -9,19 +9,42 @@
         content="Discover exclusive promotional rates and bespoke editorial packages by Stanislav Zhukov. High-fashion glamour, sensual portraiture, and creative cosplay photography in Germany and worldwide.">
 
     <!-- Design System & Typography -->
+    <script id="hero-hints" type="application/json">{"":["https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1793108534239_0_tho1f_1793108535182_e2512756.webp","center 20%","data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoIAAgAAUAmJaQAA3AA/vzu9TN99AxWanigsyLVxaq+oAAA"],"generic-promotion":["https://i.ibb.co/mrvSd6Dv/image-0.webp","center 20%","data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoIAAUAAUAmJYwCdADyfwCwAP70vtZ1pfWvy+ql71+fNdTqAvJRVi6WEX9glszZxMUsOu+oK2BFTAAA"],"lingerie-shoot":["https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1791685101391_0_uuu5h_1791685102310_335cd39c.webp","center 20%","data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoIAAYAAUAmJQBOgB6Q9aoAAP6t0ykp6lj/8jYpr2s/77J3K/V5bCyYPy/rPD8ISGzukdOLZ+Lf6OefdLaYD285L41BnIv1UgsHWsqyYwIAAA=="],"signature-editorial":["https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1793108534239_0_tho1f_1793108535182_e2512756.webp","center 20%","data:image/webp;base64,UklGRjQAAABXRUJQVlA4ICgAAAAwAQCdASoIAAgAAUAmJaQAA3AA/vzu9TN99AxWanigsyLVxaq+oAAA"]}</script>
+    <script>
+        // Fetch only the requested promotion's first image, ahead of the builder and Firebase.
+        (() => {
+            const params = new URLSearchParams(location.search);
+            const slug = params.get('preset') || params.get('p') || params.get('title') ||
+                location.pathname.match(/\/promotion\/([^/]+)\/?$/i)?.[1] || location.hash.replace(/^#!?/, '');
+            const hints = JSON.parse(document.getElementById('hero-hints').textContent);
+            let key;
+            try { key = decodeURIComponent(slug).trim().toLowerCase().replace(/\s+/g, '-'); }
+            catch { return; }
+            if (key === 'index.html') key = '';
+            if (!Object.hasOwn(hints, key)) return;
+            const [url, position, sample] = hints[key];
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'image';
+            link.fetchPriority = 'high';
+            link.href = url;
+            document.head.append(link);
+            window.promotionCover = { url, position, sample };
+        })();
+    </script>
     <link rel="stylesheet" href="/styles.css?v=75">
     <link rel="stylesheet" href="/promotion/promotion.css?v=3.1">
-    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
 
     <!-- Universal Modular Header & Footer Loader -->
-    <link rel="modulepreload" href="/promotion/promotion.js?v=3.2">
+    <link rel="modulepreload" href="/promotion/promotion.js?v=3.3">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
-    <script src="/site-components.js?v=53"></script>
+    <script src="/site-components.js?v=53" defer></script>
 </head>
 
 <body class="editorial-body">
@@ -31,6 +54,26 @@
     <!-- Main Content Area: Pure Block-Based Builder Canvas -->
     <main id="app-content" class="vogue-promotion-main">
         <div id="builder-canvas" class="builder-canvas"></div>
+        <script>
+            if (window.promotionCover) {
+                const { url, position, sample } = window.promotionCover;
+                const section = document.createElement('div');
+                section.className = 'pub-editorial-hero';
+                section.setAttribute('aria-hidden', 'true');
+                const frame = document.createElement('div');
+                frame.className = 'hero-diagonal-cut-wrapper';
+                if (sample) frame.style.background = 'url(' + sample + ') ' + position + ' / cover';
+                const image = new Image();
+                image.alt = '';
+                image.fetchPriority = 'high';
+                image.decoding = 'async';
+                image.style.objectPosition = position;
+                image.src = url;
+                frame.append(image);
+                section.append(frame);
+                document.getElementById('builder-canvas').append(section);
+            }
+        </script>
     </main>
 
     <!-- Dynamic Site Footer Slot -->
@@ -677,7 +720,7 @@
     </div>
 
     <!-- Promotion Page Builder Engine -->
-    <script type="module" src="/promotion/promotion.js?v=3.2"></script>
+    <script type="module" src="/promotion/promotion.js?v=3.3"></script>
 </body>
 
 </html>

@@ -5,35 +5,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZHUKOV.studio</title>
-    <!-- Critical Hero Image Optimization (Preconnect & High-Priority Preload) -->
-    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
-    <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
+    <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev">
+    <link id="hero-preload-link" href="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798380630631_7_fbglk_1798380627077_f0151800.webp" rel="preload" as="image" fetchpriority="high">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <script>
-        // Choose one cover before the browser starts downloading it.
-        (function () {
-            var url = 'https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp';
-            try {
-                var cached = JSON.parse(localStorage.getItem('zhukov_mem_home_hero_image'));
-                if (cached && cached.data) url = cached.data;
-            } catch (e) { }
-            var link = document.createElement('link');
-            link.id = 'hero-preload-link';
-            link.rel = 'preload';
-            link.as = 'image';
-            link.fetchPriority = 'high';
-            link.href = url;
-            document.head.appendChild(link);
-        })();
-    </script>
     <link rel="stylesheet" href="/styles.css?v=75">
     <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
-    <link rel="modulepreload" href="/script.js?v=77">
+    <link rel="modulepreload" href="/script.js?v=78">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
-    <link rel="stylesheet" href="/media-access.css?v=3">
-    <script type="module" src="/media-access.js?v=3"></script>
+    <link rel="stylesheet" href="/media-access.css?v=4">
     <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/">
     <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/">
     <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/">
@@ -48,7 +29,8 @@
     <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/">
     <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/">
     <script id="locale-messages" type="application/json">{"& Firestore IndexedDB), and offline Service Worker delivery.":"& Firestore IndexedDB), et livraison via Service Worker en mode hors ligne","/about/":"/à propos/","/contact/":"/contacter/","/photoshoots/":"/photographies/","ABOUT ME / WORKFLOW & GEAR":"À PROPOS DE MOI / PROCESSUS ET OUTILS","AVANT-GARDE ATELIER":"ATELIER AVANT-GARDE","About":"À propos","About Me":"À propos","About Me Hero Cover Image":"À propos de moi – Image de couverture du hero","About Me hero image updated ✓":"Image de présentation \"À propos de moi\" mise à jour ✓","Accept All":"Accepter tout","Access unavailable":"Accès indisponible","Active":"Actif","Admin permission required.":"Accès administrateur requis.","Agree and download":"Accepter et télécharger","All Archived Imagery":"Toutes les images archivées","All Archived Photos":"Toutes les photos archivées","All Studio Photos":"Tous les photos studio","All cookies and local storage accepted.":"Tous les cookies et le stockage local acceptés.","Always Active":"Toujours actif","Anonymous Analytics":"Analytique Anonyme","Anonymous performance and traffic telemetry (Firebase Measurement) to monitor page speeds and gallery engagement without personal profiling.":"Mesure anonyme de performance et de trafic (Firebase Measurement) pour surveiller les vitesses de page et l'engagement galerie sans profilage personnel.","Archived":"Archives","Archived Photo":"Photo archivée","Are you sure you want to proceed?":"Êtes-vous sûr de vouloir continuer ?","Authorization":"Autorisation","Available":"Libre","Available Worldwide":"Disponible dans le monde entier","BOOKED":"RÉSERVÉ","Banner Set":"Ensemble de bannières","Basket":"Panier","Bottom":"Bas","CONTACT / BOOKING / IMPRESS":"RÉSERVATIONS ET DEMANDES / MENTIONS LÉGALES","CONTENT MANAGEMENT SYSTEM":"Système de gestion de contenu","CURATED SELECTION":"SÉLECTION CURATED","Cancel":"Annuler","Center":"Centre","Change image":"Changer l'image","Choose language":"Choisir la langue","Click a photo to select • Double-click to apply immediately":"Cliquez sur une photo pour la sélectionner • Cliquez deux fois pour l'appliquer immédiatement","Close":"Fermer","Close preview":"Fermer l'aperçu","Confirm":"Confirmer","Confirm Action":"Confirmer l'action","Continuous Portfolio Stream":"Flux de portfolio en continu","Cookie Settings":"Gérer les cookies","Cookie and Data Storage Preferences":"Préférences de cookies et de stockage des données","Cookie preferences saved successfully.":"Les préférences de cookie enregistrées avec succès.","Copyright and personal use":"Droits d’auteur et usage personnel","Cover":"Couverture","Curated Gallery Slot":"Emplacement galerie sélectionné","Customize":"Personnaliser","Dark":"Sombre","Default":"Par défaut","Dismiss":"Annuler","Do not publish, share, sell, sublicense or distribute the files without prior written permission.":"Sans autorisation écrite préalable, vous ne pouvez pas publier, partager, vendre ou distribuer les fichiers, ni accorder de sous-licence sur ceux-ci.","Double-click to apply":"Clic-doublon pour appliquer","Download":"Télécharger","Download available photos":"Télécharger les photos disponibles","EDITORIAL & GLAMOUR & SENSUAL":"ÉDITORIAL • GLAMOUR • SENSUEL","EDITORIAL ARCHIVE":"ARCHIVÉ EDITORIAL","EDITORIAL CAPSULE":"CAPSULE D'ÉDITION","Edit":"Éditer","Editorial":"Éditorial","Editorial Portraits":"Portraits de presse","End":"Fin","Enter group name (leave empty for default):":"Saisir le nom du groupe (laisser vide pour la valeur par défaut) :","Error":"Erreur","Error connecting to photo library.":"Erreur de connexion à la bibliothèque photo.","Error saving About Me hero image.":"Erreur lors de l'enregistrement de l'image de personnage \"À propos de moi\".","Error saving hero image.":"Erreur lors de l'enregistrement de l'image de fond.","Error saving image.":"Erreur lors de l'enregistrement de l'image.","Error saving profile image.":"Erreur lors de l'enregistrement de l'image de profil.","FASHION & GLAMOUR & PORTRAITURE":"MODE & GLOIRE & PORTRAIT","Failed to load file":"Échec du chargement du fichier","Failed to read image file":"Échec de lecture du fichier image","Failed to sign in:":"Échec de la connexion :","Featured Promotion":"Promotion en vedette","GERMANY":"Allemagne","GERMANY & WORLD":"Allemagne et monde","Gallery":"Galerie","HIGH FASHION & EDITORIAL PHOTOGRAPHY":"PHOTOGRAPHIE DE MODE ET DE RÉDACTION","Haute Couture Monochrome Noir (Archived)":"Haute Couture Monochrome Noir (Archivé)","Hero Cover Image":"Image d'accompagnement du héros","Hero cover image updated ✓":"Image de couverture du hero mise à jour ✓","Hide":"Cacher","Hide Details":"Cacher les détails","Home":"Accueil","Homepage About Profile Photo":"Accueil À propos Profil Photo","Homepage About profile photo updated ✓":"Accueil À propos photo de profil mise à jour ✓","I have read and agree to these terms.":"J’ai lu et j’accepte ces conditions.","Image Preview":"Aperçu de l'image","Impressum":"Mentions légales","LEGAL":"Informations légales","LOCATED IN":"Basé en","Left":"Gauche","Loading":"Chargement","Loading imagery…":"Chargement des images…","Loading sets & archives…":"Chargement des ensembles et archives…","Loading studio photoshoot archive…":"Chargement de l'archive de photos studio…","Local Upload":"Téléchargement local","Local image uploaded and applied ✓":"Image locale téléchargée et appliquée ✓","Lock":"Verrouiller","Locked":"Verrouillé","Logout":"Déconnexion","MILAN RUNWAY STUDY":"ÉTUDE DE LA PASSION DE MILAN","MINIMALIST PORTRAITURE":"PORTRAIT MINIMALISTE","MONOCHROME NOIR":"NOIR MONOCHROME","Mixed":"Mêlé","Model":"Modèle","Model:":"Modèle :","Monochrome Film":"Film en noir et blanc","Moodboard":"Planche d’inspiration","Necessary Only":"Seulement ce qui est nécessaire","New":"Nouveau","Next":"Suivant","Next banner":"Prochaine bandeau","No":"Non","No archived photoshoot sets match this criteria.":"Aucun ensemble de photoshoot archivé ne correspond à ces critères.","No photographs found in this collection.":"Aucune photographie trouvée dans cette collection.","No photos available":"Aucune photo disponible","No photos available for download":"Aucune photo disponible pour téléchargement","Notice":"Avis","Now":"Maintenant","OPEN":"LIBRE","Only strictly necessary storage enabled.":"Seulement l'espace de stockage strictement nécessaire activé.","Open":"Ouvrir","Order":"Commande","PHOTOSHOOTS":"SÉANCES","PRIVACY & LOCAL STORAGE":"CONFIDENTIALITÉ & STOCKAGE LOCAL","Photographs":"Photos","Photoshoot":"Séance photo","Photoshoot Set":"Séance photo complète","Photoshoots":"Séances","Please try again.":"Veuillez réessayer.","Portraits":"Portrait","Preloading media":"Préchargement des médias","Prev":"Précédent","Preview":"Aperçu","Preview image":"Aperçu image","Previous":"Précédent","Previous banner":"Banner précédent","Privacy & Data Storage":"Confidentialité & Stockage des Données","Private":"Privé","Processing local image...":"Traitement de l'image locale...","Profile":"Profil","Promotions":"Offres","Ready to apply to active element":"Prêt à appliquer à l'élément actif","Remove":"Retirer","Required for core operations: Firebase Auth admin session, 0ms SWR caching (":"Nécessaire aux opérations de base : session d'administration Firebase Auth, cache SWR de 0 ms (","Right":"Droite","SELECTED":"SÉLECTIONNÉE","SINCE 2025":"Depuis 2025","SOCIAL":"Réseaux sociaux","SPECIAL PROMOTION":"OFFRES","STUDIO SELECTION":"SÉLECTION STUDIO","Save":"Enregistrer","Save Preferences":"Enregistrer les préférences","Select":"Sélectionner","Selected":"Sélectionné","Selected preview":"Aperçu sélectionné","Set":"Paramètres","Sets":"Ensembles","Settings":"Paramètres","Show":"Afficher","Sign In":"Connexion","Single Shot":"Séance unique","Single Shots":"Photos individuelles","Slide":"Glisser","Start":"Commencer","Stores layout and visual preferences, such as Gallery aspect ratio mode (1:1 square vs flow view) and light/dark theme selection.":"Configuration du magasin et des préférences visuelles, telles que le mode d'aspect de galerie (carré 1:1 vs vue en flux) et le choix du thème clair/obscur.","Strictly Necessary":"Nécessaire strictement","Theme":"Thème","Theme:":"Thème :","Toggle Analytics Storage":"Basculer le stockage des analyses","Toggle Preferences Storage":"Basculer les préférences de stockage","Toggle navigation menu":"Menu de navigation","Top":"Sommet","Try clearing your search query or selecting another set from the sidebar.":"Essayez de réinitialiser votre requête ou de sélectionner un autre ensemble dans le menu latéral.","Type notes or labels...":"Saisir des notes ou des étiquettes...","Unknown":"Inconnu","Upload":"Importer","VIEW SET":"VOIR LA SÉRIE","View Set":"Voir la série","Viewing Preferences":"Préférences d'affichage","Vogue Paris Editorial":"Vogue Paris – Editorial","We could not verify access. Please try again.":"Nous ne pouvons pas valider l'accès. Veuillez réessayer.","We save the version of these terms and the time you agree in your account.":"Nous enregistrons dans votre compte la version de ces conditions ainsi que la date et l’heure de votre acceptation.","We use local storage, session caching, and minimal cookies to deliver high-performance offline portfolios, preserve your viewing preferences, and securely authenticate studio administration.":"Nous utilisons le stockage local, le cache de session et des cookies minimaux pour offrir des portfolios hors ligne de haute performance, conserver vos préférences de navigation et authentifier de manière sécurisée l'administration du studio.","You may save these photographs for your own private, non-commercial use. Copyright stays with the rights holder.":"Vous pouvez enregistrer ces photographies pour votre usage personnel, privé et non commercial. Les droits d’auteur restent la propriété de leur titulaire.","ZHUKOV Studio Home":"ZHUKOV Studio · Accueil","collaborator":"collaborateur","collaborators":"collaborateurs","items":"articles","per session":"par séance","photos available":"Photos disponibles","selected":"sélectionné","your":"votre","© 2026 ZHUKOV STUDIO. ALL RIGHTS RESERVED.":"© 2026 ZHUKOV STUDIO. TOUS DROITS RÉSERVÉS.","• Available Worldwide":"• Disponible dans le monde entier","📦 ARCHIVED":"📦 ARCHIVÉ","📦 ARCHIVED SET •":"📦 ENSEMBLE ARCHIVÉ •","📦 Archived":"📦 Archivé","📦 Archived • Double-click to apply":"📦 Archivé • Cliquez deux fois pour appliquer"}</script>
-    <script src="/site-components.js?v=53"></script>
+    <script src="/site-components.js?v=53" defer></script>
+    <script type="module" src="/media-access.js?v=4"></script>
 </head>
 
 <body class="editorial-body">
@@ -74,21 +56,9 @@
             </div>
 
             <!-- Diagonal Full Bleed Image Filling the Cutout Area on the Right -->
-            <div class="hero-diagonal-cut-wrapper" id="hero-img-container">
-                <img alt="Couverture de mode haut de gamme" loading="eager" fetchpriority="high" decoding="async"
-                    width="1920" height="1224" id="hero-img">
-                <script>
-                    document.getElementById('hero-img').src = document.getElementById('hero-preload-link').href;
-                </script>
-                <noscript>
-                    <style>
-                        #hero-img {
-                            display: none;
-                        }
-                    </style>
-                    <img src="https://zhukov-studio.dener4826.workers.dev/Single_Shots_1791128661928_0_q2pna_1791128652807_8d441bb5.webp"
-                        alt="Couverture de mode haut de gamme" width="1920" height="1224">
-                </noscript>
+            <div class="hero-diagonal-cut-wrapper" style="background-image:url(data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoIAAUAAUAmJZgCdLoAArdzHeAA/vlTTl7W33CcT/fPkkxJ1zlOlwN2dFnf5LD4UzfPdMvTfTvvA8fVcVjNJguAAAA=);background-position:center 20%;background-size:cover" id="hero-img-container">
+                <img id="hero-img" src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798380630631_7_fbglk_1798380627077_f0151800.webp" alt="Couverture de mode haut de gamme"
+                    loading="eager" fetchpriority="high" decoding="async" onload="this.style.opacity=1" onerror="this.style.opacity=0">
                 <button class="slot-edit-btn hero-edit-btn" id="hero-edit-btn" style="display: none;"
                     title="Changer l&#x27;image de fond du hero" aria-label="Changer l&#x27;image de fond du hero">✏️</button>
             </div>
@@ -143,7 +113,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335136950_1_cgmpn_1798335133200_349003bb.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Aperçu de la direction editorial" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -159,7 +129,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001828770_3_1igyw_1794001828549_85d855c7.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Aperçu de la direction du glamour" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -175,7 +145,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1794001822881_0_6yh7c_1794001822847_72744dac.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Aperçu direction sensuel" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -191,7 +161,7 @@
                         <span class="discipline-toggle-icon icon-close">&times;</span>
                     </button>
                     <div class="discipline-image-overlay" aria-hidden="true">
-                        <img src="https://zhukov-studio.dener4826.workers.dev/Hiden_website_neccessery_1798335135667_0_hptlu_1798335132269_2471b24c.webp"
+                        <img src="/_images/theme_main.jpg"
                             alt="Aperçu de la direction Cosplay" class="discipline-overlay-img" loading="lazy"
                             decoding="async">
                     </div>
@@ -353,7 +323,7 @@
         </div>
     </div>
 
-    <script type="module" src="/script.js?v=77"></script>
+    <script type="module" src="/script.js?v=78"></script>
 </body>
 
 </html>
