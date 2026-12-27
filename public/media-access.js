@@ -13,9 +13,14 @@ const button = document.createElement('button');
 button.type = 'button';
 button.className = 'media-action';
 button.hidden = true;
-frame.append(button);
+const actions = document.getElementById('lightbox-actions');
+if (actions) actions.prepend(button);
+else frame.after(button);
 
 const locked = new Map();
+const inFlight = new Map();
+let ready = false;
+let suspended = false;
 const permissions = new Map();
 let epoch = 0;
 let config;
@@ -39,14 +44,15 @@ function media(src) {
     return { path, paid: match[1] === 'paid', group: match[2] };
 }
 
-async function request(action, item, user) {
+async function request(action, item, user, signal) {
     if (!user || user.isAnonymous || auth.currentUser !== user) throw Error();
     const response = await fetch(api + action, {
-        method: 'POST', cache: 'no-store', redirect: 'error',
+        method: 'POST', signal, cache: 'no-store', redirect: 'error',
         headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
         body: JSON.stringify(item.path ? { path: item.path } : { setId: item.setId, url: item.url })
     });
-    if (!response.ok || auth.currentUser !== user) throw Error();
+    if (auth.currentUser !== user) throw Error();
+    if (!response.ok) throw Object.assign(Error(), { status: response.status });
     if (action === 'download' || action === 'view') {
         if (response.headers.get('Content-Type') !== 'image/webp') throw Error();
         return response.blob();
@@ -59,7 +65,10 @@ function access(item, user) {
     const key = user.uid + '/' + item.group;
     const cached = permissions.get(key);
     if (cached && Date.now() - cached.at < 45000) return cached.value;
-    const value = request('access', item, user).catch(e => { permissions.delete(key); throw e; });
+    const value = request('access', item, user).catch(error => {
+        if (permissions.get(key)?.value === value) permissions.delete(key);
+        throw error;
+    });
     permissions.set(key, { value, at: Date.now() });
     return value;
 }
@@ -132,30 +141,81 @@ async function consent(user) {
 function release(img) {
     const state = locked.get(img);
     if (!state) return;
+    locked.delete(img);
+    delete img.dataset.paidView;
     if (state.blob) {
         if (img.getAttribute('srcset') === state.blob) img.removeAttribute('srcset');
         URL.revokeObjectURL(state.blob);
     }
-    locked.delete(img);
+}
+
+// Deduplicate simultaneous requests only. Every new view is still checked
+// by the Worker, and no response is written to persistent storage.
+function privateView(item, user) {
+    const key = user.uid + '/' + item.path;
+    if (!inFlight.has(key)) {
+        const controller = new AbortController();
+        const promise = request('view', item, user, controller.signal).finally(() => {
+            if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
+        });
+        inFlight.set(key, { promise, controller });
+    }
+    return inFlight.get(key).promise;
 }
 
 async function reveal(img) {
     const item = media(img.getAttribute('src'));
-    const user = auth.currentUser;
-    if (!item?.paid || !user || user.isAnonymous || !img.isConnected) return;
+    if (!ready || suspended || !item?.paid || !img.isConnected) return;
     if (locked.get(img)?.path === item.path) return;
     release(img);
+    const user = auth.currentUser;
     const state = { path: item.path };
     locked.set(img, state);
+    const current = () => locked.get(img) === state && auth.currentUser === user &&
+        img.isConnected && media(img.getAttribute('src'))?.path === item.path;
     try {
-        if (!(await access(item, user)).allowed || locked.get(img) !== state) return;
-        const blob = await request('view', item, user);
-        if (locked.get(img) !== state || auth.currentUser !== user || !img.isConnected ||
-            media(img.getAttribute('src'))?.path !== item.path) return;
-        // Never replace the public src used for Firestore, sharing and admin tools.
+        const permission = await access(item, user);
+        if (!current()) return;
+        if (permission.allowed) {
+            for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
+        }
+        if (!permission.allowed) {
+            if (img.currentSrc.startsWith('blob:')) await img.decode();
+            if (current() && !img.currentSrc.startsWith('blob:')) img.dataset.paidView = 'locked';
+            return;
+        }
+        // Display the already authorized thumbnail while opening the lightbox.
+        // Never reuse it across accounts or for a different file.
+        if (img === image) {
+            const thumb = item.path.replace(/\.webp$/, '_thumb.webp');
+            for (const [other, previous] of locked) {
+                if (previous.path === thumb && other.dataset.paidView === 'clear' && previous.bytes) {
+                    state.blob = URL.createObjectURL(previous.bytes);
+                    img.srcset = state.blob;
+                    await img.decode();
+                    if (!current()) return;
+                    if (img.currentSrc === state.blob) img.dataset.paidView = 'clear';
+                    break;
+                }
+            }
+        }
+        const blob = await privateView(item, user);
+        if (!current()) return;
+        const prior = state.blob;
+        state.bytes = blob;
         state.blob = URL.createObjectURL(blob);
         img.srcset = state.blob;
-    } catch { if (locked.get(img) === state) release(img); }
+        if (prior) URL.revokeObjectURL(prior);
+        await img.decode();
+        if (current() && img.currentSrc === state.blob) img.dataset.paidView = 'clear';
+    } catch {
+        if (!current()) return;
+        release(img);
+        const fallback = { path: item.path };
+        locked.set(img, fallback);
+        if (img.currentSrc.startsWith('blob:')) await img.decode().catch(() => {});
+        if (locked.get(img) === fallback && !img.currentSrc.startsWith('blob:')) img.dataset.paidView = 'locked';
+    }
 }
 
 const visible = new IntersectionObserver(entries => {
@@ -163,21 +223,33 @@ const visible = new IntersectionObserver(entries => {
         if (isIntersecting) reveal(target);
         else release(target);
     }
-}, { rootMargin: '150px' });
+}, { rootMargin: '350px 140px' });
 
 function track(img) {
-    if (!(img instanceof HTMLImageElement) || img === image) return;
+    if (img === image || suspended) return;
     const item = media(img.getAttribute('src'));
-    if (!item?.paid) {
-        visible.unobserve(img);
-        release(img);
-        return;
-    }
-    if (locked.get(img)?.path === item.path) return;
+    if (img.isConnected && item?.paid && locked.get(img)?.path === item.path) return;
     visible.unobserve(img);
-    visible.observe(img);
+    release(img);
+    if (item?.paid && img.isConnected) visible.observe(img);
 }
-document.addEventListener('load', event => track(event.target), true);
+
+// Observe source assignment, not completion of the blurred SVG request.
+const paidSelector = 'img[src*="/collections/v1/paid/"]';
+new MutationObserver(records => {
+    for (const record of records) {
+        if (record.type === 'attributes') {
+            if (record.target instanceof HTMLImageElement) track(record.target);
+            continue;
+        }
+        for (const nodes of [record.addedNodes, record.removedNodes]) {
+            for (const node of nodes) {
+                if (node instanceof HTMLImageElement) track(node);
+                else if (node.nodeType === 1) node.querySelectorAll(paidSelector).forEach(track);
+            }
+        }
+    }
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
 
 async function refresh() {
     const id = ++epoch;
@@ -189,24 +261,18 @@ async function refresh() {
     const setId = image.dataset.collection;
     const legacy = !item && setId && src?.startsWith(CLOUDFLARE_WORKER_URL + '/') && src.endsWith('.webp');
     if (!item && !legacy) return;
+    if (item?.paid) reveal(image);
     try {
         const options = await settings();
         if (id !== epoch || (legacy && !options.legacy)) return;
         const user = auth.currentUser;
         const state = item?.paid ? await access(item, user) : { allowed: true };
         if (id !== epoch) return;
-        if (state.allowed && item?.paid) reveal(image);
-        if (state.allowed && !options.downloads) return;
-        active = { item: item || { url: src, setId }, state, options };
+        if (!state.allowed) return;
+        if (!options.downloads) return;
+        active = item || { url: src, setId };
         button.disabled = false;
-        button.textContent = state.allowed ? tr('Download') :
-            !options.payments ? tr('Purchases unavailable') :
-            !user ? tr('Sign in to unlock') : state.ageRequired ? tr('Adult verification required') : tr('Unlock collection');
-        if (state.price && !state.allowed && options.payments) {
-            button.textContent += ' · ' + new Intl.NumberFormat(window.zhLocale?.tag, {
-                style: 'currency', currency: state.currency
-            }).format(state.price / 100);
-        }
+        button.textContent = tr('Download');
         button.hidden = false;
     } catch { /* Missing configuration or an offline check keeps private controls closed. */ }
 }
@@ -215,35 +281,17 @@ button.addEventListener('click', async event => {
     event.stopPropagation();
     const current = active;
     if (!current) return;
-    const { item, state, options } = current;
     button.disabled = true;
     try {
-        if (!state.allowed && !options.payments) {
-            await promptUser(tr('Purchases unavailable'), [tr('This collection is not yet available to buy.')]);
-            return;
-        }
         const user = auth.currentUser;
         if (!user || user.isAnonymous) {
             await signInWithPopup(auth, new GoogleAuthProvider());
-            // Let the buyer review their account and the price before checkout.
-            if (state.allowed && image.getAttribute('src')) await refresh();
             return;
         }
-        if (state.ageRequired) {
-            await promptUser(tr('Adult verification required'), [tr('Verify your age before accessing this paid collection.')]);
-        } else if (!state.allowed) {
-            const { url } = await request('checkout', item, user);
-            if (active === current && auth.currentUser === user && new URL(url).protocol === 'https:') location.assign(url);
-        } else if (await consent(user) && active === current) {
-            const blob = await request('download', item, user);
+        if (await consent(user) && active === current) {
+            const blob = await request('download', current, user);
             if (auth.currentUser !== user || active !== current) return;
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'zhukov-' + (item.path?.split('/').pop() || 'photo.webp');
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            saveFile(blob, 'zhukov-' + (current.path?.split('/').pop() || 'photo.webp'));
         }
     } catch (e) {
         if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code))
@@ -251,21 +299,128 @@ button.addEventListener('click', async event => {
     } finally { if (active === current) button.disabled = false; }
 });
 
+let batch;
+
+function saveFile(blob, name) {
+    // Use a local attachment, never navigate to the photo or open a preview tab.
+    const file = blob.slice(0, blob.size, 'application/octet-stream');
+    const link = document.createElement('a');
+    link.download = name;
+    link.target = '_self';
+    link.hidden = true;
+    link.href = URL.createObjectURL(file);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+function downloadable(url, setId) {
+    if (!url) return null;
+    const item = media(url);
+    if (item) return item;
+    if (url.startsWith(CLOUDFLARE_WORKER_URL + '/') &&
+        /^[A-Za-z0-9._-]+[.]webp$/.test(url.slice(CLOUDFLARE_WORKER_URL.length + 1))) {
+        return { url, setId };
+    }
+    return null;
+}
+
+export function addSetDownload(parent, setId, title, getUrls) {
+    const start = document.createElement('button');
+    start.type = 'button';
+    start.className = 'set-download';
+    start.textContent = tr('Download available photos') + ' (ZIP)';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'set-download';
+    cancel.textContent = tr('Cancel');
+    cancel.hidden = true;
+    start.setAttribute('aria-live', 'polite');
+    parent.append(start, cancel);
+    start.onclick = async () => {
+        if (batch) return;
+        const controller = new AbortController();
+        const signal = controller.signal;
+        batch = controller;
+        const label = start.textContent;
+        start.disabled = true;
+        cancel.onclick = () => controller.abort();
+        try {
+            const user = auth.currentUser;
+            if (!user || user.isAnonymous) {
+                await signInWithPopup(auth, new GoogleAuthProvider());
+                return;
+            }
+            const options = await settings();
+            if (!options.downloads) throw Error();
+            const items = [...new Set(getUrls())].map(url => downloadable(url, setId))
+                .filter(item => item && (item.path || options.legacy));
+            const available = [];
+            for (const item of items) {
+                if (signal.aborted || auth.currentUser !== user) return;
+                if (!item.paid || (await access(item, user)).allowed) available.push(item);
+            }
+            if (!available.length) {
+                await promptUser(tr('No photos available for download'), []);
+                return;
+            }
+            if (!await consent(user) || signal.aborted) return;
+            cancel.hidden = false;
+            const { photoZip } = await import('./photoshoots/photo-zip.js?v=1');
+            const archive = photoZip();
+            let saved = 0;
+            for (const item of available) {
+                if (signal.aborted || auth.currentUser !== user) return;
+                start.textContent = 'ZIP ' + (saved + 1) + ' / ' + available.length;
+                try {
+                    // Each file is authorized independently, including after a price or role change.
+                    const blob = await request('download', item, user, signal);
+                    await archive.add(blob);
+                    saved++;
+                } catch (error) {
+                    if (![403, 404].includes(error.status)) throw error;
+                }
+            }
+            if (signal.aborted || auth.currentUser !== user) return;
+            if (!saved) return await promptUser(tr('No photos available for download'), []);
+            const name = String(title || 'collection').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60);
+            saveFile(archive.finish(), 'zhukov-' + name + '.zip');
+            if (saved !== available.length)
+                await promptUser(tr('Download available photos'), [saved + ' / ' + available.length]);
+        } catch (error) {
+            if (!signal.aborted && !['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(error.code))
+                await promptUser(tr('Access unavailable'), [tr('We could not verify access. Please try again.')]);
+        } finally {
+            start.disabled = false;
+            cancel.hidden = true;
+            start.textContent = label;
+            batch = null;
+        }
+    };
+}
+
 new MutationObserver(refresh).observe(image, { attributes: true, attributeFilter: ['src'] });
 function clearPrivate() {
+    batch?.abort();
     epoch++;
     active = null;
     dialog?.close();
     button.hidden = true;
     permissions.clear();
+    document.querySelectorAll('[data-offer-group]').forEach(node => { node.hidden = false; });
+    for (const { controller } of inFlight.values()) controller.abort();
+    inFlight.clear();
     visible.disconnect();
     for (const img of locked.keys()) release(img);
 }
 function resume() {
     clearPrivate();
-    document.querySelectorAll('img[src*="/collections/v1/paid/"]').forEach(track);
+    ready = true;
+    if (suspended) return;
+    document.querySelectorAll(paidSelector).forEach(track);
     refresh();
 }
 onAuthStateChanged(auth, resume);
-window.addEventListener('pagehide', clearPrivate);
-window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
+window.addEventListener('pagehide', () => { suspended = true; clearPrivate(); });
+window.addEventListener('pageshow', event => { if (event.persisted) { suspended = false; resume(); } });

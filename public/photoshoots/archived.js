@@ -1,3 +1,4 @@
+import { freeFirst, showOffer } from "../collection-shop.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -276,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Fetch Archived Photo Sets ---
     const loadArchivedPhotos = async () => {
         const currentReqId = ++loadReqId;
-        const cacheKey = 'archived_photo_sets';
+        const cacheKey = 'archived_photo_sets_v2';
 
         // 1. Instant Cache Render
         const cached = getCachedData(cacheKey);
@@ -341,7 +342,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             modelName: data.modelName || 'Unknown',
                             theme: data.theme || 'None',
                             date: data.date || '1970-01-01T00:00:00.000Z',
-                            urls: [...data.urls].reverse(),
+                            urls: freeFirst([...data.urls].reverse()),
+                            sale: data.sale,
                             thumbUrls: setThumbUrls
                         });
                     }
@@ -473,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 setTimeout(() => {
                     rowElement.remove();
                     categoriesData = categoriesData.filter(c => c.categoryId !== categoryId);
-                    setCachedData('archived_photo_sets', categoriesData);
+                    setCachedData('archived_photo_sets_v2', categoriesData);
                     if (categoriesData.length === 0) showViewState('empty');
                     else renderCurrentView();
                 }, 350);
@@ -516,7 +518,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 setTimeout(() => {
                     rowElement.remove();
                     categoriesData = categoriesData.filter(c => c.categoryId !== categoryId);
-                    setCachedData('archived_photo_sets', categoriesData);
+                    setCachedData('archived_photo_sets_v2', categoriesData);
                     if (categoriesData.length === 0) showViewState('empty');
                     else renderCurrentView();
                 }, 350);
@@ -862,6 +864,7 @@ document.addEventListener('DOMContentLoaded', () => {
             viewSetBtn.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}&from=archived`;
             viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
             actionsDiv.appendChild(viewSetBtn);
+            showOffer(actionsDiv, cat.categoryId, cat, true);
 
             // Admin Action Buttons (Unarchive + Delete)
             const unarchBtn = document.createElement('button');

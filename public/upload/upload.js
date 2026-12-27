@@ -1,3 +1,4 @@
+import { prices } from "../collection-shop.js?v=1";
 import { saveOrder } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, runTransaction, collection, arrayUnion, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -44,42 +45,63 @@ document.addEventListener('DOMContentLoaded', () => {
     let previewObjectUrls = [];
     const paid = document.getElementById('paid-input');
     const price = document.getElementById('collection-price');
+    const discount = document.getElementById('sale-price');
     const saleOptions = document.getElementById('sale-options');
     const counts = document.getElementById('access-count');
     const freeFiles = new Set();
+    const adultFiles = new Set();
     let lastSale = null;
     const tr = value => window.zhLocale?.text(value) || value;
     let uploading = false;
     function refreshSale() {
         saleOptions.hidden = !paid.checked;
-        adultInput.disabled = !paid.checked || paid.disabled;
-        if (!paid.checked) adultInput.checked = false;
-        previewContainer.querySelectorAll('.upload-choice').forEach((label, index) => {
-            label.hidden = !paid.checked;
-            const free = freeFiles.has(selectedFiles[index]);
+        for (const [index, tile] of [...previewContainer.querySelectorAll('.upload-preview')].entries()) {
+            const file = selectedFiles[index];
+            const label = tile.querySelector('.upload-choice');
+            const rating = tile.querySelector('.upload-rating');
+            label.hidden = rating.hidden = !paid.checked;
+            const free = freeFiles.has(file);
+            const adult = adultFiles.has(file);
             label.querySelector('input').checked = free;
+            label.querySelector('input').disabled = adult;
             label.querySelector('span').textContent = free ? tr('Free') : tr('Locked');
-        });
+            rating.querySelector('input').checked = adult;
+        }
+        adultInput.indeterminate = adultFiles.size > 0 && adultFiles.size !== selectedFiles.length - freeFiles.size;
+        if (selectedFiles.length) adultInput.checked = adultFiles.size > 0 && !adultInput.indeterminate;
         counts.textContent = tr('Free') + ' ' + freeFiles.size + '  /  ' +
-            tr('Locked') + ' ' + (selectedFiles.length - freeFiles.size);
+            tr('Locked') + ' ' + (selectedFiles.length - freeFiles.size) + '  /  18+ ' + adultFiles.size;
     }
     function syncSale(item) {
         const sale = item?.sale;
         if ((sale?.id || null) !== lastSale) freeFiles.clear();
         lastSale = sale?.id || null;
         if (paid.disabled && !sale) {
-            price.value = '';
-            adultInput.checked = false;
+            price.value = discount.value = '';
         }
-        paid.disabled = price.disabled = !!sale;
+        paid.disabled = price.disabled = discount.disabled = !!sale;
         if (sale) {
             paid.checked = true;
-            price.value = (sale.price / 100).toFixed(2);
-            adultInput.checked = !!sale.adult;
+            price.value = ((sale.regularPrice ?? sale.price) / 100).toFixed(2);
+            discount.value = sale.regularPrice ? (sale.price / 100).toFixed(2) : '';
+            // A set can contain both general and restricted paid photos.
         }
         refreshSale();
     }
+    adultInput.addEventListener('change', () => {
+        if (adultInput.checked) paid.checked = true;
+        adultFiles.clear();
+        if (adultInput.checked) for (const file of selectedFiles) {
+            if (!freeFiles.has(file)) adultFiles.add(file);
+        }
+        refreshSale();
+    });
     paid.addEventListener('change', () => {
+        if (!paid.checked && (adultFiles.size || adultInput.checked)) {
+            paid.checked = true;
+            alert(tr('Adult photos must stay paid.'));
+            return;
+        }
         freeFiles.clear();
         refreshSale();
     });
@@ -1038,6 +1060,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        if (adultInput.checked) for (const file of validFiles) adultFiles.add(file);
         selectedFiles = [...selectedFiles, ...validFiles];
 
         // Render thumbnails safely with Object URLs (instant, zero RAM base64 bloat)
@@ -1063,7 +1086,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 refreshSale();
             });
             label.append(choice, document.createElement('span'));
-            tile.append(img, label);
+            const rating = document.createElement('label');
+            rating.className = 'upload-rating';
+            const adult = document.createElement('input');
+            adult.type = 'checkbox';
+            adult.setAttribute('aria-label', '18+ ' + file.name);
+            adult.onchange = () => {
+                if (adult.checked) {
+                    freeFiles.delete(file);
+                    adultFiles.add(file);
+                } else adultFiles.delete(file);
+                refreshSale();
+            };
+            rating.append(adult, '18+');
+            tile.append(img, label, rating);
             previewContainer.appendChild(tile);
         });
 
@@ -1127,24 +1163,30 @@ document.addEventListener('DOMContentLoaded', () => {
         const modelName = modelInput.value.trim();
         const theme = themeInput.value.trim();
         const description = descInput ? descInput.value.trim() : '';
-        const isAdult = adultInput ? Boolean(adultInput.checked) : false;
+        const isAdult = adultFiles.size > 0;
         const isArchived = archiveInput ? Boolean(archiveInput.checked) : false;
         const date = new Date().toISOString();
 
         const isPaid = paid.checked;
-        const amount = Math.round(price.valueAsNumber * 100);
+        const pricing = prices(Math.round(price.valueAsNumber * 100),
+            discount.value ? Math.round(discount.valueAsNumber * 100) : null);
+        const amount = pricing?.price;
         const invalid = message => { statusMsg.textContent = message; };
+        if (isAdult && (!isPaid || [...adultFiles].some(file => freeFiles.has(file))))
+            return invalid(tr('Adult photos must stay paid.'));
         if (isPaid && (!stableDocId || /^moodboard_images$/i.test(stableDocId)))
             return invalid(tr('Enter a collection name to sell photos.'));
-        if (isPaid && (!price.checkValidity() || !Number.isSafeInteger(amount) || amount < 1))
+        if (isPaid && discount.value && (!pricing || !discount.checkValidity()))
+            return invalid(tr('The sale price must be lower than the regular price.'));
+        if (isPaid && (!price.checkValidity() || !pricing || !discount.checkValidity()))
             return invalid(tr('Enter a valid collection price.'));
         if (isPaid && !targetSet?.sale && freeFiles.size === selectedFiles.length)
             return invalid(tr('Keep at least one photo locked or turn off paid collection.'));
         if (targetSet?.sale && (!isPaid || amount !== targetSet.sale.price))
             return invalid(tr('Select the existing paid collection again.'));
-        const sale = targetSet?.sale || (isPaid ? { id: crypto.randomUUID(), price: amount, currency: 'EUR', adult: isAdult } : null);
+        const sale = targetSet?.sale ? { ...targetSet.sale, adult: !!targetSet.sale.adult || isAdult } : (isPaid ? { id: crypto.randomUUID(), ...pricing, currency: 'EUR', adult: isAdult } : null);
         const group = sale?.id || crypto.randomUUID();
-        const batch = selectedFiles.map(file => ({ file, locked: isPaid && !freeFiles.has(file) }));
+        const batch = selectedFiles.map(file => ({ file, adult: adultFiles.has(file), locked: isPaid && !freeFiles.has(file) }));
         uploading = true;
         uploadSection.inert = true;
         uploadBtn.disabled = true;
@@ -1166,6 +1208,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const actual = current.data()?.sale;
                 if ((isNewSet && current.exists()) || (targetSet?.persisted && !current.exists()) ||
                     actual?.id !== expected?.id || actual?.price !== expected?.price ||
+                    actual?.regularPrice !== expected?.regularPrice ||
                     actual?.currency !== expected?.currency || actual?.adult !== expected?.adult ||
                     (actual && (actual.currency !== 'EUR' || actual.price !== amount))) {
                     throw new Error(tr('The collection changed. Reload before uploading.'));
@@ -1180,7 +1223,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 statusMsg.innerHTML = `<span style="color: #60a5fa;">Processing & Uploading ${i + 1} of ${selectedFiles.length}...</span>`;
 
                 // 1. Process Image to Full WebP & Thumbnail WebP
-                const { file, locked } = batch[i];
+                const { file, locked, adult } = batch[i];
                 const processed = await processImage(file, locked);
                 const { fullBlob, thumbBlob, aspectRatio } = processed;
 
@@ -1201,7 +1244,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 form.append('thumb', thumbBlob, 'thumb.webp');
                 form.set('visibility', locked ? 'paid' : 'free');
                 form.set('group', group);
-                form.set('adult', String(locked && isAdult));
+                form.set('adult', String(adult));
                 form.set('setId', stableDocId || singleRef.id);
                 form.set('single', String(!!singleRef));
                 form.set('sample', processed.sample);
@@ -1215,7 +1258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const expected = api + (locked ? 'paid/' : 'free/') + group + '/';
                 if (!url?.startsWith(expected) || thumbUrl !== url.replace(/\.webp$/, '_thumb.webp'))
                     throw new Error(tr('Invalid preview address.'));
-                uploadedItems.push({ url, thumbUrl, aspectRatio, locked, singleRef });
+                uploadedItems.push({ url, thumbUrl, aspectRatio, locked, adult, singleRef });
 
                 // Small yield to let browser run GC and event loop
                 await new Promise(r => setTimeout(r, 40));
@@ -1318,7 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Commit the ACL, preview maps and photos together. Never replace
                 // another upload's sale ID or leave a partially priced gallery.
                 baseData.urls = arrayUnion(...reversedBatch);
-                const adultUrls = uploadedItems.filter(i => isAdult && i.locked).map(i => i.url);
+                const adultUrls = uploadedItems.filter(i => i.adult && i.locked).map(i => i.url);
                 if (adultUrls.length) baseData.adultUrls = arrayUnion(...adultUrls);
                 if (isArchived && !isNewSet) baseData.archivedUrls = arrayUnion(...reversedBatch);
                 await runTransaction(db, async tx => {
@@ -1342,9 +1385,10 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
                 selectedFiles = [];
                 freeFiles.clear();
+                adultFiles.clear();
                 imageInput.value = '';
                 paid.checked = false;
-                price.value = '';
+                price.value = discount.value = '';
                 clearThumbnails();
                 syncSale(null);
                 uploading = uploadSection.inert = false;

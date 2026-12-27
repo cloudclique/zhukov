@@ -1,12 +1,14 @@
+import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=1";
+import { addSetDownload } from "../media-access.js?v=2";
 import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { doc, getDoc, getDocFromServer, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
 import { createMasonry } from "./masonry.js";
-import { deleteFromCloudflare, CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
+import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
 
 // --- CONFIGURATION ---
@@ -51,120 +53,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } catch (e) { }
     const urlParams = new URLSearchParams(window.location.search);
-    // Only the private collections service can change access. A CSS blur
-    // or a local change to the URL must never grant a clear preview.
-    const tr = value => window.zhLocale?.text(value) || value;
-    async function legacySample(url) {
-        const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
-        if (!response.ok || response.headers.get('Content-Type') !== 'image/webp') throw Error();
-        const img = await createImageBitmap(await response.blob());
-        try {
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 8;
-            const ctx = canvas.getContext('2d');
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, 8, 8);
-            const rgb = ctx.getImageData(0, 0, 8, 8).data;
-            const sample = Array.from(rgb, (v, i) => i % 4 === 3 ? '' : v.toString(16).padStart(2, '0')).join('');
-            return { url, setId: categoryId, ratio: img.width / img.height, sample };
-        } finally { img.close(); }
-    }
-
-    function addAccessButton(wrapper, url) {
-        const root = CLOUDFLARE_WORKER_URL + '/collections/v1/';
-        if (/^(single-shots|moodboard_images)$/i.test(categoryId) || !url.startsWith(CLOUDFLARE_WORKER_URL + '/')) return;
-        const path = url.startsWith(root) ? url.slice(root.length) : '';
-        const legacy = /^(?!moodboard)[A-Za-z0-9._-]+\.(webp|jpe?g)$/i.test(url.slice(CLOUDFLARE_WORKER_URL.length + 1));
-        if (!legacy && !/^(paid|free)\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.webp$/.test(path)) return;
-        const paid = path.startsWith('paid/');
-        const control = document.createElement('button');
-        control.type = 'button';
-        control.className = 'photo-admin-btn access-choice';
-        control.textContent = paid ? tr('Paid') : tr('Free');
-        control.title = paid ? tr('Make free') : tr('Make paid');
-        control.setAttribute('aria-label', control.textContent + ' — ' + control.title);
-        control.addEventListener('click', async event => {
-            event.stopPropagation();
-            if (control.disabled || !isAdmin || !auth.currentUser) return;
-            control.disabled = true;
-            const user = auth.currentUser;
-            try {
-                const snapshot = await getDocFromServer(doc(db, 'photo_sets', categoryId));
-                const data = snapshot.data();
-                if (!data?.urls?.includes(url)) throw Error();
-                if (paid && (data.isAdult || data.adultUrls?.includes(url))) {
-                    alert(tr('Adult photos must stay paid.'));
-                    return;
-                }
-                const modal = document.createElement('dialog');
-                modal.className = 'media-modal';
-                modal.setAttribute('aria-labelledby', 'access-heading');
-                const heading = document.createElement('h2');
-                heading.id = 'access-heading';
-                heading.textContent = paid ? tr('Make free') : tr('Make paid');
-                const details = document.createElement('p');
-                details.textContent = paid ? tr('Anyone with the new link can see the photo. The archive setting stays the same.') :
-                    tr('The old clear link will stop working. Previously saved copies cannot be recalled. Checkout is currently off.');
-                const form = document.createElement('form');
-                form.method = 'dialog';
-                form.append(heading, details);
-                const price = document.createElement('input');
-                if (!paid && !data.sale) {
-                    const label = document.createElement('label');
-                    label.textContent = tr('Collection price in EUR');
-                    price.type = 'number';
-                    price.step = '0.01';
-                    price.min = '0.01';
-                    price.max = '99999.99';
-                    price.required = true;
-                    price.inputMode = 'decimal';
-                    label.append(price);
-                    form.append(label);
-                } else if (paid) {
-                    const label = document.createElement('label');
-                    const safe = document.createElement('input');
-                    safe.type = 'checkbox';
-                    safe.required = true;
-                    label.append(safe, tr('I confirm this photo is suitable for all ages.'));
-                    form.append(label);
-                }
-                const cancel = document.createElement('button');
-                cancel.type = 'button';
-                cancel.textContent = tr('Cancel');
-                cancel.onclick = () => modal.close();
-                const save = document.createElement('button');
-                save.type = 'submit';
-                save.value = 'save';
-                save.textContent = heading.textContent;
-                const actions = document.createElement('div');
-                actions.className = 'media-buttons';
-                actions.append(cancel, save);
-                form.append(actions);
-                modal.append(form);
-                document.body.append(modal);
-                const accepted = await new Promise(resolve => {
-                    modal.onclose = () => { resolve(modal.returnValue === 'save'); modal.remove(); };
-                    modal.showModal();
-                });
-                if (!accepted || auth.currentUser !== user) return;
-                const source = legacy ? await legacySample(url) : { path };
-                if (auth.currentUser !== user) return;
-                const response = await fetch(root + 'visibility', {
-                    method: 'POST', redirect: 'error', cache: 'no-store',
-                    headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...source, visibility: paid ? 'free' : 'paid', publicSafe: paid,
-                        price: data.sale?.price || Math.round(price.valueAsNumber * 100) })
-                });
-                if (!response.ok) throw Error();
-                for (const key of ['gallery', 'photoshoots', 'archived']) invalidateCache(key);
-                await loadGallery();
-            } catch {
-                alert(tr('Could not change access. Refresh the gallery and try again.'));
-            } finally { control.disabled = false; }
-        });
-        wrapper.append(control);
-    }
-
     const categoryId = urlParams.get('id');
     const fromArchived = urlParams.get('from') === 'archived' || (typeof document !== 'undefined' && document.referrer && document.referrer.includes('archived'));
     let showArchived = false;
@@ -381,7 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const currentReqId = ++loadGalleryReqId;
         loadFailed = false;
-        const cacheKey = `gallery_${categoryId}_${window.zhLocale.code}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
+        const cacheKey = `gallery_v2_${categoryId}_${window.zhLocale.code}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
         // Helper to escape HTML
         const escapeHtml = (str) => {
@@ -476,6 +364,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             let currentModelName = "";
             let urls = [];
             let allLoadedUrls = [];
+            let setData;
             const archivedUrlsSet = new Set();
             let isSetArchived = fromArchived;
 
@@ -538,7 +427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (currentReqId !== loadGalleryReqId) return;
 
                 if (setSnap.exists()) {
-                    const data = setSnap.data();
+                    const data = setData = setSnap.data();
 
                     const archivedUrls = Array.isArray(data.archivedUrls) ? data.archivedUrls : (Array.isArray(data.archived_photos) ? data.archived_photos : []);
                     archivedUrls.forEach(u => archivedUrlsSet.add(u));
@@ -605,7 +494,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
 
                     if (data.urls && Array.isArray(data.urls)) {
-                        allLoadedUrls = [...data.urls].reverse(); // Show newest to oldest
+                        allLoadedUrls = freeFirst([...data.urls].reverse());
 
                         if (!isAdmin) {
                             urls = allLoadedUrls.filter(u => !archivedUrlsSet.has(u));
@@ -627,6 +516,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 metaInfo,
                 description,
                 urls,
+                sale: setData?.sale,
                 archivedUrls: Array.from(archivedUrlsSet),
                 previewThumbs: urls.slice(0, 12).map(url => photoThumbMap.get(url) || url)
             };
@@ -717,6 +607,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             };
 
+            const editor = isAdmin && setData && !/^moodboard_images$/i.test(categoryId)
+                ? (await import('./collection-admin.js?v=1')).collectionEditor(categoryId, setData, loadGallery) : null;
+            if (currentReqId !== loadGalleryReqId) return;
+            // Each render owns its own selection and button listeners.
+            document.getElementById('gallery-bulk-actions-bar')?.remove();
+            gridContainer.classList.remove('selection-mode-active');
+
             // --- Admin Photo Management & Selection Mode Logic (Delete, Archive, Move) ---
             let isSelectionMode = false;
             const selectedPhotoUrls = new Set();
@@ -762,6 +659,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </button>
                         <button type="button" class="bulk-btn bulk-btn-done" id="bulk-done-btn">Done</button>
                     `;
+                    if (editor) {
+                        for (const [command, label] of Object.entries(editor.labels)) {
+                            const action = document.createElement('button');
+                            action.type = 'button';
+                            action.className = 'bulk-btn bulk-access';
+                            action.id = 'bulk-' + command + '-btn';
+                            action.textContent = label;
+                            action.onclick = () => editor.change([...selectedPhotoUrls], command);
+                            bar.querySelector('#bulk-move-btn').before(action);
+                        }
+                    }
                     document.body.appendChild(bar);
 
                     // Bulk Action Event Listeners
@@ -790,7 +698,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 gridContainer.classList.toggle('selection-mode-active', isSelectionMode);
 
                 const bar = createOrGetBulkActionsBar();
+                bar.inert = !isSelectionMode;
                 if (isSelectionMode) {
+                    if (editor) {
+                        const selected = [...selectedPhotoUrls];
+                        for (const command of Object.keys(editor.labels)) {
+                            bar.querySelector('#bulk-' + command + '-btn').disabled =
+                                !selected.some(url => editor.eligible(url, command));
+                        }
+                    }
                     bar.classList.add('show');
                     const countText = bar.querySelector('#bulk-count-text');
                     if (countText) countText.innerText = `${selectedPhotoUrls.size} Selected`;
@@ -1463,6 +1379,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 `;
             }
 
+            const tools = document.createElement('div');
+            tools.className = 'gallery-commerce';
+            if (editor) editor.editPrice(tools);
+            else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
+            if (!/^moodboard_images$/i.test(categoryId)) {
+                addSetDownload(tools, categoryId, categoryName, () => currentUrls);
+            }
+            headerContainer.append(tools);
+
             // Editable Fields Logic
             if (isAdmin) {
                 const editables = headerContainer.querySelectorAll('.editable');
@@ -1763,6 +1688,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     selectBtn.addEventListener('click', (e) => {
                         e.preventDefault();
                         toggleSelectionMode();
+                        if (isSelectionMode && window.innerWidth <= 768) {
+                            gridContainer.scrollIntoView({ block: 'start' });
+                        }
                     });
                 }
 
@@ -1888,6 +1816,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (fromIndex < 0 || fromIndex >= currentUrls.length) return;
                 if (toIndex < 0 || toIndex >= currentUrls.length) return;
 
+                if (isLocked(currentUrls[fromIndex]) !== isLocked(currentUrls[toIndex])) return;
                 // Reorder array locally
                 const item = currentUrls.splice(fromIndex, 1)[0];
                 currentUrls.splice(toIndex, 0, item);
@@ -1909,13 +1838,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                         await saveOrder({ order: currentUrls });
                     } else {
                         const docRef = doc(db, 'photo_sets', categoryId);
-                        await setDoc(docRef, { urls: [...currentUrls].reverse() }, { merge: true });
+                        // Include hidden photos and never overwrite a URL revoked by a concurrent edit.
+                        const order = [...allLoadedUrls].reverse();
+                        await runTransaction(db, async tx => {
+                            const previous = (await tx.get(docRef)).data()?.urls;
+                            if (JSON.stringify(previous) !== JSON.stringify(setData.urls)) throw Error();
+                            tx.update(docRef, { urls: order });
+                        });
+                        setData.urls = order;
                     }
                     invalidateCache(cacheKey);
                     invalidateCache('photoshoots');
                 } catch (err) {
                     console.error("Error saving new order:", err);
                     alert("Failed to save order.");
+                    return loadGallery();
                 }
 
                 // Re-render grid to reflect changes
@@ -2287,7 +2224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         adminBar.appendChild(archivePhotoBtn);
                         adminBar.appendChild(delPhotoBtn);
                         wrapper.appendChild(adminBar);
-                        addAccessButton(wrapper, url);
+                        editor?.addLock(wrapper, url);
 
                         // Archived indicator badge on photo card for admin
                         if (isAdmin && showArchived && isPhotoArchived) {
