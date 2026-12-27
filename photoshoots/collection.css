@@ -87,6 +87,7 @@
     align-items: start;
     gap: calc(var(--set-thumbnail-height) * .16) var(--print-gap);
     padding: calc(var(--set-thumbnail-height) * .16) 4% calc(100px + env(safe-area-inset-bottom, 0px));
+    overflow: clip;
     background: #f7f6f3;
     color: #141414;
     font-family: 'Inter', sans-serif;
@@ -108,8 +109,17 @@
     padding: 5%;
     background: white;
     box-shadow: 0 1px 3px #24190624, 0 6px 18px #24190613;
-    transition: transform .32s ease;
 }
+.print-pile:has(.print-back img)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    aspect-ratio: 4 / 5;
+    background: #fff;
+    box-shadow: 0 2px 6px #24190624;
+    transform: translate(-2%, -2%) rotate(-5deg);
+}
+.print-stack:nth-of-type(even) .print-pile::before { transform: translate(2%, -2%) rotate(5deg); }
 .print-back {
     position: absolute;
     top: 0;
@@ -150,70 +160,75 @@
 .print-foot { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
 .print-plus {
     font: 300 1.125rem/1 'Inter', sans-serif;
-    transition: transform .24s;
+    transition: transform .15s;
     color: #141414;
 }
-/* The cover stays in front of the first fold, with its paper backing visible. */
-.print-stack { scroll-margin-top: 110px; }
+/* The selected cover rests on top of the loose prints. */
 .print-stack[aria-expanded=true] {
-    grid-column: 1;
-    grid-row: var(--print-row);
     z-index: 1;
     box-shadow: 0 0 0 calc(var(--print-gap) / 2) #eae2dc;
 }
-.print-stack[aria-expanded=true] .print-front { transform: none; }
+.print-stack[aria-expanded=true] .print-back,
+.print-stack[aria-expanded=true] .print-pile::before { display: none; }
+.print-fold {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+    aspect-ratio: 4 / 5;
+    padding: 8%;
+    background: #171717;
+    color: #fff;
+    font-size: max(.82rem, calc(var(--set-thumbnail-height) * .06));
+}
+.print-fold .print-arrow { align-self: start; }
 .print-stack[aria-expanded=true] .print-plus { transform: rotate(45deg); color: #8d3936; }
 @media (hover: hover) {
-    .print-stack[aria-expanded=false]:hover .print-front { transform: translateY(-4%); }
+    .print-stack[aria-expanded=false]:hover .print-front { box-shadow: 0 4px 18px #24190633; }
     .print-tile:hover .print-image { opacity: .9; }
 }
 
 .print-preview {
-    grid-column: 2 / -1;
-    grid-row: var(--print-row);
-    position: relative;
-    min-width: 0;
-    margin-left: calc(-1 * var(--print-gap));
-    margin-top: calc(var(--print-height) * .045);
+    display: contents;
+    --tuck: calc(var(--print-height) * .1);
+    --overlap: calc(var(--print-height) * .185);
 }
 .print-strip {
     display: flex;
-    height: calc(var(--print-height) * .93);
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
+    align-items: center;
+    isolation: isolate;
+    min-width: 0;
+    height: var(--print-height);
+    margin-left: calc(-1 * var(--print-gap) - var(--tuck));
+    padding-right: calc(var(--print-height) * .05);
 }
-.print-strip::-webkit-scrollbar { display: none; }
+.print-strip.starts-row {
+    margin-left: 0;
+    padding-right: 0;
+}
 
-/* Alternate the slopes of adjoining prints without distorting the photographs. */
+/* Each print covers the left edge of the next. Keep the free corners visible. */
 #polaroid-grid .print-tile {
+    --tilt: 3deg;
+    --lift: 1.5%;
     position: relative;
-    flex: 0 1 calc(var(--print-height) * .54);
-    min-width: calc(var(--print-height) * .48);
-    height: 100%;
+    z-index: calc(6 - var(--order));
+    flex: 0 1 calc(var(--print-height) * .715);
+    min-width: 0;
+    height: 88%;
     box-sizing: border-box;
-    background: #e6e3dd;
-    scroll-snap-align: start;
-    clip-path: polygon(0 0, 100% 3%, 100% 100%, 0 97%);
-    transform-origin: left center;
-    animation: unfold-print .17s ease-out calc(var(--order) * 105ms) backwards;
+    background: white;
+    border: calc(var(--print-height) * .015) solid white;
+    box-shadow: 1px 2px 4px #25170830, 4px 6px 12px #25170824;
+    top: var(--lift);
+    transform: rotate(var(--tilt));
 }
-#polaroid-grid .print-tile:nth-child(even) {
-    --fold-angle: 85deg;
-    clip-path: polygon(0 3%, 100% 0, 100% 97%, 0 100%);
-}
+.print-tile + .print-tile { margin-left: calc(-1 * var(--overlap)); }
+#polaroid-grid .print-tile:nth-child(2) { --tilt: -5deg; --lift: -2%; }
+#polaroid-grid .print-tile:nth-child(3) { --tilt: 1.5deg; --lift: .5%; }
+#polaroid-grid .print-tile:nth-child(4) { --tilt: 5deg; --lift: -1%; }
+#polaroid-grid .print-tile:nth-child(5) { --tilt: -3deg; --lift: 2%; }
 .print-tile .print-image { height: 100%; }
-.print-tile::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(90deg, #1d100633, transparent 24%, #fff1 95%, #fff3);
-}
-.print-tile:nth-child(even)::after { transform: scaleX(-1); }
-.print-tile.is-partial span { opacity: 0; }
 .print-number {
     position: absolute;
     bottom: 0;
@@ -232,42 +247,23 @@
     justify-content: space-between;
     background: #171717;
     color: white;
-    padding: calc(var(--print-height) * .06);
+    padding: calc(var(--print-height) * .05);
+    padding-left: calc(var(--overlap) + var(--print-height) * .06);
     font-size: max(.82rem, calc(var(--set-thumbnail-height) * .06));
     text-decoration: none;
 }
 .print-arrow { align-self: end; font: 300 calc(var(--set-thumbnail-height) * .16)/1 sans-serif; }
-#polaroid-grid .print-nav:not([hidden]) {
-    position: absolute;
-    z-index: 2;
-    top: 50%;
-    transform: translateY(-50%);
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 40px;
-    background: #171717a6;
-    color: white;
-    font: 1.65rem/1 sans-serif;
+#polaroid-grid .print-all:only-child { padding-left: calc(var(--print-height) * .05); }
+.single-print { --tuck: 0px; }
+#polaroid-grid .single-print button.print-tile {
+    --tilt: 2deg;
+    height: 86%;
 }
-/* Give a lone preview the same portrait crop as its cover. */
-#polaroid-grid .print-tile:first-child:nth-last-child(2) {
-    min-width: min(100%, calc(var(--print-height) * .75));
-}
-#polaroid-grid .print-preview:has(.print-all:nth-child(2)) .print-nav { top: 23%; }
-.print-nav:first-child { left: 0; }
-.print-nav:last-child { right: 0; }
 #polaroid-grid .print-preview :focus-visible { outline: 2px solid white; outline-offset: -5px; }
-@keyframes unfold-print {
-    from { transform: perspective(900px) rotateY(var(--fold-angle, -85deg)); opacity: 0; }
-    to { transform: none; opacity: 1; }
-}
 @media (max-width: 640px) {
-    .print-stack { scroll-margin-top: 75px; }
     .category-actions > * { min-height: 34px; }
     .print-foot { letter-spacing: normal; gap: .15rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-    #polaroid-grid .print-tile { animation: none; }
-    .print-paper, .print-plus { transition: none; }
+    .print-plus { transition: none; }
 }

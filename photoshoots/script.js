@@ -4,7 +4,7 @@ import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRe
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { getRatio, setRatio } from "./image-ratios.js";
-import { setupCollection } from "./collection.js?v=2";
+import { setupCollection } from "./collection.js?v=3";
 import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
