@@ -5,7 +5,7 @@ import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { deletePhotoshootSet } from "./delete-set-helper.js";
 import { getRatio, setRatio } from "./image-ratios.js";
-import { setupCollection } from "./collection.js?v=4";
+import { setupCollection } from "./collection.js?v=5";
 import { createMasonry } from "./masonry.js";
 
 // --- CONFIGURATION ---
@@ -56,7 +56,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (categoriesContainer) categoriesContainer.style.display = 'none';
         if (flowContainer) flowContainer.style.display = 'none';
         if (archivedEmpty) archivedEmpty.style.display = 'none';
-        document.getElementById('polaroid-grid').hidden = true;
 
         if (state === 'loading') {
             if (loadingMsg) {
@@ -1239,9 +1238,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Master Render Function ---
     const catalogView = setupCollection({
         storageKey: 'zhukov_archived_view',
-        archived: true,
-        getThumbnailUrl,
-        openLightbox,
         onChange(mode) {
             currentView = mode;
             renderCurrentView();
@@ -1253,14 +1249,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const renderCurrentView = () => {
         sortCategories();
         const sets = catalogView.visible(categoriesData);
-        catalogView.render(sets);
         if (currentView === 'flow') {
             renderFlowView(sets);
-        } else if (currentView === 'sets') {
-            renderSetsView(sets);
         } else {
-            flowContainer.style.display = 'none';
-            categoriesContainer.style.display = 'none';
+            renderSetsView(sets);
         }
     };
 

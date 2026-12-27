@@ -4,7 +4,7 @@ import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRe
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { getRatio, setRatio } from "./image-ratios.js";
-import { setupCollection } from "./collection.js?v=4";
+import { setupCollection } from "./collection.js?v=5";
 import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
 import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
@@ -788,7 +788,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Cold Load Skeleton Helper ---
     const hasRenderedContent = () => {
-        if (currentView === 'polaroids') return document.querySelector('#polaroid-grid .print-stack');
         if (currentView === 'flow') return flowContainer?.querySelector('.masonry-item:not(.skeleton) img.masonry-img');
         return categoriesContainer?.querySelector('.category-row:not(.skeleton-row) img.row-img');
     };
@@ -1834,9 +1833,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Master Render Function ---
     const catalogView = setupCollection({
         storageKey: 'zhukov_photoshoots_view',
-        archived: false,
-        getThumbnailUrl,
-        openLightbox,
         onChange(mode) {
             currentView = mode;
             renderCurrentView();
@@ -1848,15 +1844,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const renderCurrentView = () => {
         sortCategories();
         const sets = catalogView.visible(categoriesData);
-        catalogView.render(sets);
         if (currentView === 'flow') {
             renderFlowView(sets);
-        } else if (currentView === 'sets') {
-            renderSetsView(sets);
         } else {
-            flowContainer.style.display = 'none';
-            categoriesContainer.style.display = 'none';
-            noResults.style.display = sets.length ? 'none' : 'block';
+            renderSetsView(sets);
         }
     };
 
