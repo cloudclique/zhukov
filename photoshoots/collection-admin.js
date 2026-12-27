@@ -3,7 +3,7 @@ import { doc, getDocFromServer, runTransaction } from 'https://www.gstatic.com/f
 import { app, db } from '../firebase-config.js';
 import { invalidateCache } from '../site-cache.js';
 import { CLOUDFLARE_WORKER_URL } from '../cloudflare-storage.js';
-import { collectionApi, isLocked, priceLine, prices } from '../collection-shop.js?v=2';
+import { collectionApi, isLocked, priceLine, prices } from '../collection-shop.js?v=3';
 
 const auth = getAuth(app);
 const tr = value => window.zhLocale.text(value);

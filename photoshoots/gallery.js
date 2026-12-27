@@ -1,4 +1,4 @@
-import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=2";
+import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
 import { addSetDownload } from "../media-access.js?v=3";
 import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
@@ -608,7 +608,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
 
             const editor = isAdmin && setData && !/^moodboard_images$/i.test(categoryId)
-                ? (await import('./collection-admin.js?v=2')).collectionEditor(categoryId, setData, loadGallery) : null;
+                ? (await import('./collection-admin.js?v=3')).collectionEditor(categoryId, setData, loadGallery) : null;
             if (currentReqId !== loadGalleryReqId) return;
             // Each render owns its own selection and button listeners.
             document.getElementById('gallery-bulk-actions-bar')?.remove();

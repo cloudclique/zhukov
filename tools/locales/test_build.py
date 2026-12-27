@@ -62,7 +62,7 @@ class BuildTests(unittest.TestCase):
                 if code == 'en':
                     continue
                 for name, keys in [
-                    ('photoshoots/gallery.html', ['Mark 18+', 'Remove 18+', 'Unlock all images',
+                    ('photoshoots/gallery.html', ['Mark 18+', 'Remove 18+', 'Unlock premium content',
                                                   'Download available photos', 'Edit price']),
                     ('payment/index.html', ['Age verified', 'Adult verification required',
                                             'Payment is not available yet. No money has been taken.'])

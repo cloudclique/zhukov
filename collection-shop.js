@@ -79,7 +79,10 @@ export function showOffer(container, id, data, admin = false) {
     if (!admin) {
         control.type = 'button';
         control.dataset.offerGroup = sale.id;
-        control.append(tr('Unlock all images'));
+        const label = document.createElement('span');
+        label.className = 'premium-label';
+        label.textContent = tr('Unlock premium content');
+        control.append(label);
         control.addEventListener('click', async event => {
             event.stopPropagation();
             control.disabled = true;

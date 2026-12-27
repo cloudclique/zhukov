@@ -1,7 +1,7 @@
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, getDocFromServer } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db } from '../firebase-config.js';
-import { collectionApi, offerFor, priceLine, money, readBasket, writeBasket, basketKey } from '../collection-shop.js?v=2';
+import { collectionApi, offerFor, priceLine, money, readBasket, writeBasket, basketKey } from '../collection-shop.js?v=3';
 import { registerSiteServiceWorker } from '../site-cache.js';
 
 registerSiteServiceWorker();
