@@ -1,3 +1,4 @@
+import { freeFirst, showOffer } from "../collection-shop.js?v=1";
 import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -362,7 +363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const loadPhotos = async () => {
         const currentReqId = ++loadPhotosReqId;
-        const cacheKey = `photoshoots_list_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
+        const cacheKey = `photoshoots_list_v2_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
         // 1. Instant SWR Render from Local Memory / Storage
         const cached = getCachedData(cacheKey);
@@ -506,7 +507,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         modelName: data.modelName || 'Unknown',
                         theme: data.theme || 'None',
                         date: data.date || '1970-01-01T00:00:00.000Z',
-                        urls: visibleUrls.reverse(), // Show newest to oldest
+                        urls: freeFirst(visibleUrls.reverse()),
+                        sale: data.sale,
                         thumbUrls: setThumbUrls,
                         archivedUrls: [...archivedUrls].sort()
                     });
@@ -1352,6 +1354,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         viewSetBtn.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
         viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
         actionsDiv.appendChild(viewSetBtn);
+        showOffer(actionsDiv, cat.categoryId, cat, isAdmin);
 
         // Admin Action Buttons (Archive + Delete)
         if (isAdmin && cat.categoryId !== 'single-shots') {
@@ -1634,6 +1637,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
             }
 
+            showOffer(actionsDiv, cat.categoryId, cat, isAdmin);
             // Reconcile Admin Action Buttons (Archive + Delete)
             let archCatBtn = actionsDiv.querySelector('.archive-category-btn');
             let delCatBtn = actionsDiv.querySelector('.delete-category-btn');

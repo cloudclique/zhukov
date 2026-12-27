@@ -131,3 +131,13 @@ body.lightbox-open [data-language-picker] { visibility: hidden; }
 }
 
 img { -webkit-touch-callout: none; }
+
+html:not(.is-logged-in) .vogue-nav-link[data-nav="basket"] { display: none !important; }
+@media (min-width: 769px) {
+    html.is-logged-in .vogue-nav-links {
+        max-width: calc(100% - 16rem);
+        flex-wrap: wrap;
+        column-gap: clamp(.65rem, 1.65vw, 1.7rem);
+        row-gap: .35rem;
+    }
+}

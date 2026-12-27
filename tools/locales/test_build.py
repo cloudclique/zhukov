@@ -47,6 +47,35 @@ class BuildTests(unittest.TestCase):
         for private in ('.github', '.git', '.locale-work', 'tools', 'studio.things'):
             self.assertFalse((OUT / private).exists())
 
+    def test_collection_controls(self):
+        for code in LOCALES:
+            with self.subTest(language=code):
+                root = OUT / code
+                for step in ('basket', 'payment'):
+                    page = (root / step / 'index.html').read_text('utf8')
+                    self.assertIn(f'data-step="{step}"', page)
+                    self.assertIn(f'href="/{code}/basket/"', page)
+                    self.assertIn('src="/basket/basket.js', page)
+                upload = (root / 'upload/index.html').read_text('utf8')
+                for field in ('paid-input', 'adult-input', 'collection-price', 'sale-price'):
+                    self.assertEqual(upload.count(f'id="{field}"'), 1)
+                if code == 'en':
+                    continue
+                for name, keys in [
+                    ('photoshoots/gallery.html', ['Mark 18+', 'Remove 18+', 'Unlock all images',
+                                                  'Download available photos', 'Edit price']),
+                    ('payment/index.html', ['Age verified', 'Adult verification required',
+                                            'Payment is not available yet. No money has been taken.'])
+                ]:
+                    page = (root / name).read_text('utf8')
+                    messages = json.loads(re.search(
+                        r'<script id="locale-messages" type="application/json">(.*?)</script>', page
+                    ).group(1))
+                    for key in keys:
+                        self.assertNotEqual(messages[key], key)
+                        if '18+' in key:
+                            self.assertIn('18+', messages[key])
+
     def test_catalog_controls(self):
         for code in LOCALES:
             for name in ('photoshoots/index.html', 'photoshoots/archived.html'):

@@ -22,14 +22,14 @@ FONT_PACKS = {'ru': 'cyr', 'ua': 'cyr', 'vi': 'vi', 'th': 'th', 'jp': 'jp', 'ko'
 FONT_FALLBACK = '<noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>'
 PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'photoshoots/index.html',
          'photoshoots/archived.html', 'photoshoots/gallery.html', 'upload/index.html',
-         'promotion/index.html', 'moodboard/index.html', 'mood-dash/index.html', 'mood-dash.html']
+         'basket/index.html', 'payment/index.html', 'promotion/index.html', 'moodboard/index.html', 'mood-dash/index.html', 'mood-dash.html']
 SHARED = ('header.html', 'footer.html')
 # User-visible English messages emitted at runtime rather than in a page template.
-EXTRA = {'items', 'collaborator', 'collaborators', 'photos available', 'Selected', 'Photographs',
+EXTRA = {'Basket', 'items', 'collaborator', 'collaborators', 'photos available', 'Selected', 'Photographs',
          'View Set', 'Preloading media', 'OPEN', 'PAST', 'BOOKED', 'SELECTED', 'Single Shots',
          'Photoshoots', 'Enter group name (leave empty for default):', 'Type notes or labels...'}
 ATTR = re.compile(r'\b(title|placeholder|alt|aria-label|href)="([^"]*)"', re.I)
-PAGE_LINK = re.compile(r'^/(?:$|index\.html$|(?:about|contact|upload|moodboard|mood-dash|photoshoots|promotion)(?:/|$))')
+PAGE_LINK = re.compile(r'^/(?:$|index\.html$|(?:about|contact|upload|moodboard|mood-dash|photoshoots|promotion|basket|payment)(?:/|$))')
 KEEP = re.compile(r'^(?:[\d.]+px|px|B|I|MON|TUE|WED|THU|FRI|SAT|SUN|OCTOBER 2026|ZHUKOV(?:[. ]studio)?|STANISLAV(?: ZHUKOV(?: Studio)?)?|cloudclique_|zhukovstudio|zhukov\.studio_|(?:https?://|mailto:).*|[^ ]+@[^ ]+|Instagram .*|Telegram .*)$', re.I)
 
 
@@ -136,6 +136,10 @@ def script_source(name):
     files = re.findall(r'<script[^>]+src="/([^"?]+\.js)', read(name))
     if name in ('photoshoots/index.html', 'photoshoots/archived.html'):
         files.append('photoshoots/collection.js')
+    if name.startswith(('photoshoots/', 'basket/', 'payment/')):
+        files.append('collection-shop.js')
+    if name == 'photoshoots/gallery.html':
+        files.append('photoshoots/collection-admin.js')
     source = html.unescape('\n'.join(read(f) for f in files))
     return source
 
@@ -159,6 +163,7 @@ def output(pages, catalogs, public, generated, version):
                 (OUT / folder).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, OUT / folder / path.name)
     for name in ['CNAME', '404.html', *PAGES, *SHARED]:
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, OUT / name)
 
     common = set(EXTRA)

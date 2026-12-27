@@ -70,7 +70,7 @@
         let url;
         try { url = new URL(raw, document.baseURI); } catch { return; }
         if (url.origin !== location.origin || prefix.test(url.pathname)) return;
-        if (!/^\/(?:$|index\.html$|(?:about|contact|photoshoots|moodboard|mood-dash|upload|promotion)(?:\/|$|\.html$))/.test(url.pathname)) return;
+        if (!/^\/(?:$|index\.html$|(?:about|contact|photoshoots|moodboard|mood-dash|upload|promotion|basket|payment)(?:\/|$|\.html$))/.test(url.pathname)) return;
         if (/\.[\w]+$/.test(url.pathname) && !url.pathname.endsWith('.html')) return;
         anchor.setAttribute('href', path(url.pathname) + url.search + url.hash);
     }
@@ -491,6 +491,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         if (path.includes('/about/')) return 'about';
         if (path.includes('/contact/')) return 'contact';
         if (path.includes('/upload/')) return 'upload';
+        if (path.includes('/basket/') || path.includes('/payment/')) return 'basket';
         if (path.includes('/promotion')) return 'promotion';
         return 'home';
     }
@@ -513,6 +514,16 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             const path = window.zhLocale.route();
             const title = PAGE_TITLES[path] || PAGE_TITLES['/' + path.replace(/^\//, '')] || 'HIGH FASHION & EDITORIAL PHOTOGRAPHY';
             topBarCenter.textContent = title;
+        }
+
+        const links = header?.querySelector('.vogue-nav-links');
+        if (links && !links.querySelector('[data-nav="basket"]')) {
+            const basket = document.createElement('a');
+            basket.className = 'vogue-nav-link';
+            basket.href = window.zhLocale.path('/basket/');
+            basket.dataset.nav = 'basket';
+            basket.textContent = window.zhLocale.text('Basket');
+            links.append(basket);
         }
 
         // Set Active Nav Link
