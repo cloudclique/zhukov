@@ -168,6 +168,7 @@ def output(pages, catalogs, public, generated, version, covers):
         (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, OUT / name)
     for name in PAGES:
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         (OUT / name).write_text(embed(name, pages[name].source, covers, samples), 'utf8')
 
     common = set(EXTRA)
