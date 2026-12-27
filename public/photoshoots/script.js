@@ -1,4 +1,6 @@
-import { freeFirst, showOffer } from "../collection-shop.js?v=3";
+import { createFlowSelection, setPhotoSource } from "../media-access.js?v=5";
+import { setCards, setSkeletons } from "./set-cards.js?v=1";
+import { freeFirst } from "../collection-shop.js?v=3";
 import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -9,7 +11,7 @@ import { getRatio, setRatio } from "./image-ratios.js";
 import { setupCollection } from "./collection.js?v=5";
 import { createMasonry } from "./masonry.js";
 import { deleteFromCloudflare } from "../cloudflare-storage.js";
-import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js";
+import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
 
 // --- CONFIGURATION ---
 // Change this number to control how many images per photoshoot set are shown in Flow Mode:
@@ -46,7 +48,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let categoriesData = [];
     let photoModelMap = new Map();
     let photoThumbMap = new Map();
-    let isAdmin = localStorage.getItem('zhukov_is_admin') === 'true';
+    // Only the current account's verified role can select the admin cache.
+    let isAdmin = false;
     let showArchived = false; // "dont show is default"
     let hasInitialLoadStarted = false;
 
@@ -94,6 +97,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             newIsAdmin = false;
         }
 
+        if (auth.currentUser !== user) return;
         if (newIsAdmin) {
             localStorage.setItem('zhukov_is_admin', 'true');
         } else {
@@ -121,6 +125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Only reload if admin permission actually changed or initial load has not yet started
         if (adminChanged) {
+            renderFlowView(null);
             await loadPhotos();
         } else if (!hasInitialLoadStarted) {
             await runInitialLoad();
@@ -168,8 +173,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
+        lightboxImg.toggleAttribute('data-flow', currentView === 'flow');
         lightboxImg.dataset.collection = categoryId || '';
-        lightboxImg.src = targetSrc;
+        setPhotoSource(lightboxImg, targetSrc);
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();
         const validModel = (rawModel && rawModel.toLowerCase() !== 'unknown' && rawModel.toLowerCase() !== 'mixed' && rawModel !== '/') ? rawModel : '';
@@ -268,11 +274,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         setTimeout(() => {
             lightbox.style.display = 'none';
-            if (lightboxImg) lightboxImg.src = '';
+            if (lightboxImg) setPhotoSource(lightboxImg, '');
             if (lightboxSetName) lightboxSetName.textContent = 'PHOTOSHOOT';
             if (lightboxActions) lightboxActions.style.display = 'none';
         }, 300);
     };
+
+    lightboxImg?.addEventListener('media-unavailable', () => closeLightbox(true));
 
     if (lightboxActions) {
         lightboxActions.addEventListener('click', (e) => {
@@ -509,6 +517,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         date: data.date || '1970-01-01T00:00:00.000Z',
                         urls: freeFirst(visibleUrls.reverse()),
                         sale: data.sale,
+                        setCoverUrl: data.setCoverUrl || null,
                         thumbUrls: setThumbUrls,
                         archivedUrls: [...archivedUrls].sort()
                     });
@@ -791,7 +800,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Cold Load Skeleton Helper ---
     const hasRenderedContent = () => {
         if (currentView === 'flow') return flowContainer?.querySelector('.masonry-item:not(.skeleton) img.masonry-img');
-        return categoriesContainer?.querySelector('.category-row:not(.skeleton-row) img.row-img');
+        return categoriesContainer?.querySelector('.set-card:not(.skeleton-row) img.set-photo');
     };
 
     const showSkeletonLoading = () => {
@@ -814,28 +823,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
         } else {
-            if (flowContainer) flowContainer.style.display = 'none';
-            categoriesContainer.style.display = 'block';
-            categoriesContainer.innerHTML = '';
-            for (let i = 0; i < 3; i++) {
-                categoriesContainer.innerHTML += `
-                    <div class="category-row skeleton-row">
-                        <div class="category-header">
-                            <div class="category-info" style="width: 100%;">
-                                <div class="skeleton skeleton-text skeleton-title" style="max-width: 260px;"></div>
-                                <div class="skeleton skeleton-text skeleton-meta" style="max-width: 160px;"></div>
-                            </div>
-                        </div>
-                        <div class="scrollable-row-wrapper">
-                            <div class="scrollable-row">
-                                <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                                <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                                <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }
+            flowContainer.style.display = 'none';
+            setSkeletons(categoriesContainer);
         }
     };
 
@@ -882,7 +871,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const flowSvgW = Math.round(1000 * flowRatio);
 
         if (isPriority) {
-            img.src = displaySrc;
+            setPhotoSource(img, displaySrc);
             img.loading = 'eager';
             img.decoding = 'async';
             img.setAttribute('fetchpriority', 'high');
@@ -902,7 +891,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         img.addEventListener('error', () => {
             if (img.src && !img.src.startsWith('data:image/svg+xml')) {
                 if (img.src !== url) {
-                    img.src = url;
+                    setPhotoSource(img, url);
                     return;
                 }
                 wrapper.classList.add('img-loaded');
@@ -1014,7 +1003,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (targetThumb && img.dataset.src && img.dataset.src !== targetThumb) {
                 img.dataset.src = targetThumb;
             } else if (targetThumb && img.src && !img.src.startsWith('data:') && img.src !== targetThumb) {
-                img.src = targetThumb;
+                setPhotoSource(img, targetThumb);
             }
         }
 
@@ -1049,16 +1038,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    const renderFlowView = (sets) => {
+    const renderFlowView = createFlowSelection(FLOW_VIEW_IMAGES_PER_SET, (flowItems, pending) => {
         categoriesContainer.style.display = 'none';
         if (flowContainer) {
             flowContainer.style.display = 'block';
         }
         noResults.style.display = 'none';
 
-        if (sets.length === 0) {
-            if (flowContainer) flowContainer.innerHTML = '';
-            noResults.style.display = 'block';
+        if (!flowItems.length) {
+            flowViewportObserver?.disconnect();
+            flowContainer.replaceChildren();
+            flowContainer.style.height = '';
+            if (!pending) noResults.style.display = 'block';
             return;
         }
 
@@ -1071,7 +1062,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (img && img.dataset.src) {
                             const targetSrc = img.dataset.src;
                             img.removeAttribute('data-src');
-                            img.src = targetSrc;
+                            setPhotoSource(img, targetSrc);
                             if (img.complete) imageReady(wrapper, img);
                         }
                         observer.unobserve(wrapper);
@@ -1082,22 +1073,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 rootMargin: window.innerWidth <= 768 ? '200px 50px' : '500px 150px',
                 threshold: 0
             });
-        }
-
-        // Collect up to FLOW_VIEW_IMAGES_PER_SET images per photoshoot set
-        const flowItems = [];
-        sets.forEach(cat => {
-            const limit = typeof FLOW_VIEW_IMAGES_PER_SET === 'number' && FLOW_VIEW_IMAGES_PER_SET > 0 ? FLOW_VIEW_IMAGES_PER_SET : 5;
-            const urls = (cat.urls || []).slice(0, limit);
-            urls.forEach(url => {
-                flowItems.push({ url, cat });
-            });
-        });
-
-        if (flowItems.length === 0) {
-            if (flowContainer) flowContainer.innerHTML = '';
-            noResults.style.display = 'block';
-            return;
         }
 
         // 1. Remove skeleton items
@@ -1124,7 +1099,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         img.loading = 'eager';
                         img.setAttribute('fetchpriority', 'high');
                         if (img.dataset.src) {
-                            img.src = img.dataset.src;
+                            setPhotoSource(img, img.dataset.src);
                             img.removeAttribute('data-src');
                         }
                     }
@@ -1145,693 +1120,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         scheduleMasonryLayout();
         newWrappersToObserve.forEach(w => flowViewportObserver.observe(w));
-    };
+    });
 
-    // ==========================================================================
-    // SETS VIEW — ORIGINAL HORIZONTAL SERIES (Kept 100% Intact & Untouched)
-    // ==========================================================================
-    let photoshootsViewportObserver = null;
-
-    const createCategoryImgElem = (cat, url, scrollRow, isPriority = false) => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'img-container';
-        wrapper.dataset.url = url;
-        wrapper.setAttribute('draggable', 'false');
-        wrapper.addEventListener('dragstart', (e) => {
-            e.preventDefault();
-            return false;
+    const renderSetsView = sets => {
+        flowContainer.style.display = 'none';
+        noResults.style.display = sets.length ? 'none' : 'block';
+        setCards(categoriesContainer, sets, {
+            admin: isAdmin,
+            onArchive: archiveCategory,
+            onDelete: cat => deleteCategory(cat.categoryId, cat.urls, cat.thumbUrls),
+            onDeletePhoto: deletePhoto,
+            themeTitle: catalogView.themeTitle,
+            thumbnail: getThumbnailUrl,
+            open: (img, cat, url) => openLightbox(img, cat.categoryName, cat.categoryId,
+                photoModelMap.get(url) || cat.modelName)
         });
-
-        // Retrieve known aspect ratio or default to standard editorial portrait (2:3 = 0.667)
-        const ratio = getRatio(url) || (2 / 3);
-        wrapper.style.aspectRatio = `${ratio}`;
-        wrapper.style.width = 'auto';
-
-        const thumbUrl = getThumbnailUrl(url, cat);
-        const displaySrc = thumbUrl || url;
-
-        const img = document.createElement('img');
-        img.className = 'row-img';
-        img.dataset.fullUrl = url;
-        img.dataset.src = displaySrc;
-
-        if (isPriority) {
-            img.src = displaySrc;
-            img.loading = 'eager';
-            img.decoding = 'async';
-            img.setAttribute('fetchpriority', 'high');
-            img.removeAttribute('data-src');
-        } else {
-            // SVG placeholder with proportional viewBox matching the ratio
-            const svgW = Math.round(1000 * ratio);
-            img.src = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${svgW} 1000'%3E%3C/svg%3E`;
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            img.setAttribute('fetchpriority', 'low');
-        }
-        img.style.aspectRatio = `${ratio}`;
-        img.draggable = false;
-        img.setAttribute('draggable', 'false');
-        img.addEventListener('dragstart', (e) => {
-            e.preventDefault();
-            return false;
-        });
-
-        const markLoaded = () => {
-            if (img.naturalWidth && img.naturalHeight) {
-                const actualRatio = img.naturalWidth / img.naturalHeight;
-                setRatio(url, actualRatio);
-                wrapper.style.aspectRatio = `${actualRatio}`;
-                wrapper.style.width = 'auto';
-                img.style.aspectRatio = `${actualRatio}`;
-            }
-            img.classList.add('is-loaded');
-            wrapper.classList.add('img-loaded');
-        };
-
-        img._markLoaded = markLoaded;
-
-        if (img.complete && img.naturalWidth > 0 && img.src && !img.src.startsWith('data:')) {
-            markLoaded();
-        } else {
-            img.addEventListener('load', () => {
-                if (img.src && !img.src.startsWith('data:')) {
-                    markLoaded();
-                }
-            });
-        }
-
-        img.addEventListener('error', () => {
-            if (img.src && !img.src.startsWith('data:') && img.src !== url) {
-                img.src = url;
-                return;
-            }
-            markLoaded();
-        });
-
-        const specificModel = (cat.categoryId === 'single-shots')
-            ? (photoModelMap.get(url) || '')
-            : (photoModelMap.get(url) || ((cat.modelName && cat.modelName.toLowerCase() !== 'unknown' && cat.modelName.toLowerCase() !== 'mixed') ? cat.modelName : ''));
-        if (specificModel) {
-            img.dataset.model = specificModel;
-        }
-
-        // Tap & Click handler for lightbox
-        let touchMoved = false;
-        let touchStartX = 0;
-        let touchStartY = 0;
-
-        const triggerLightbox = (e) => {
-            if (e.target.closest('.delete-photo-btn') || e.target.closest('.row-nav-arrow')) return;
-            if (scrollRow && (scrollRow._hasDragged || scrollRow.classList.contains('is-dragging'))) return;
-            if (touchMoved) {
-                touchMoved = false;
-                return;
-            }
-            openLightbox(img, cat.categoryName || 'PHOTOSHOOT', cat.categoryId, specificModel);
-        };
-
-        wrapper.addEventListener('click', triggerLightbox);
-
-        wrapper.addEventListener('touchstart', (e) => {
-            touchMoved = false;
-            if (e.touches && e.touches[0]) {
-                touchStartX = e.touches[0].clientX;
-                touchStartY = e.touches[0].clientY;
-            }
-        }, { passive: true });
-
-        wrapper.addEventListener('touchmove', (e) => {
-            if (e.touches && e.touches[0]) {
-                if (Math.abs(e.touches[0].clientX - touchStartX) > 8 || Math.abs(e.touches[0].clientY - touchStartY) > 8) {
-                    touchMoved = true;
-                }
-            }
-        }, { passive: true });
-
-        // Attach 3D Magnetic Tilt
-        attachTiltEffect(wrapper);
-
-        wrapper.appendChild(img);
-
-        // Delete Photo Button
-        if (isAdmin) {
-            const delPhotoBtn = document.createElement('button');
-            delPhotoBtn.className = 'delete-photo-btn';
-            delPhotoBtn.innerHTML = '&times;';
-            delPhotoBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                deletePhoto(cat.categoryId, url);
-            });
-            wrapper.appendChild(delPhotoBtn);
-        }
-
-        // Archived indicator badge on photo card for admin
-        const isPhotoArchived = cat.archivedUrls && cat.archivedUrls.includes(url);
-        if (isAdmin && showArchived && isPhotoArchived) {
-            const badge = document.createElement('div');
-            badge.className = 'photo-archived-badge';
-            badge.innerText = 'Archived';
-            wrapper.appendChild(badge);
-        }
-
-        if (photoshootsViewportObserver) {
-            photoshootsViewportObserver.observe(wrapper);
-        }
-
-        return wrapper;
-    };
-
-    const buildSeeAllCard = (cat, shownCount) => {
-        const seeAllCard = document.createElement('a');
-        seeAllCard.className = 'see-all-card';
-        seeAllCard.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
-        const remaining = cat.urls.length - shownCount;
-        seeAllCard.innerHTML = `
-            <div class="see-all-card-inner">
-                <span class="see-all-plus">${remaining > 0 ? '+' + remaining : '&rarr;'}</span>
-                <span class="see-all-label">Full Editorial</span>
-                <span class="see-all-count">${cat.urls.length} Photos</span>
-                <span class="see-all-arrow">&rarr;</span>
-            </div>
-        `;
-        return seeAllCard;
-    };
-
-    const buildCategoryRow = (cat, catIdx = 0) => {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'category-row';
-        rowDiv.dataset.categoryId = cat.categoryId;
-
-        // Header
-        const headerDiv = document.createElement('div');
-        headerDiv.className = 'category-header';
-
-        const infoDiv = document.createElement('div');
-        infoDiv.className = 'category-info';
-
-        const title = document.createElement('h2');
-        title.className = 'category-title';
-        const titleLink = document.createElement('a');
-        titleLink.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
-        titleLink.innerText = cat.categoryName;
-        title.appendChild(titleLink);
-
-        const meta = document.createElement('div');
-        meta.className = 'category-meta';
-        const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-        meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
-
-        infoDiv.appendChild(title);
-        infoDiv.appendChild(meta);
-        headerDiv.appendChild(infoDiv);
-
-        const actionsDiv = document.createElement('div');
-        actionsDiv.className = 'category-actions';
-
-        const viewSetBtn = document.createElement('a');
-        viewSetBtn.className = 'view-set-header-btn';
-        viewSetBtn.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
-        viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
-        actionsDiv.appendChild(viewSetBtn);
-        showOffer(actionsDiv, cat.categoryId, cat, isAdmin);
-
-        // Admin Action Buttons (Archive + Delete)
-        if (isAdmin && cat.categoryId !== 'single-shots') {
-            const archCatBtn = document.createElement('button');
-            archCatBtn.className = 'archive-category-btn';
-            archCatBtn.innerText = 'Archive Set';
-            archCatBtn.addEventListener('click', () => archiveCategory(cat.categoryId));
-
-            const delCatBtn = document.createElement('button');
-            delCatBtn.className = 'delete-category-btn';
-            delCatBtn.innerText = 'Delete Set';
-            delCatBtn.addEventListener('click', () => deleteCategory(cat.categoryId, cat.urls, cat.thumbUrls));
-
-            actionsDiv.appendChild(archCatBtn);
-            actionsDiv.appendChild(delCatBtn);
-        }
-
-        headerDiv.appendChild(actionsDiv);
-        rowDiv.appendChild(headerDiv);
-
-        // Images Container
-        const scrollRow = document.createElement('div');
-        scrollRow.className = 'scrollable-row';
-        scrollRow._hasDragged = false;
-
-        // --- PC Drag-to-Scroll & Smooth Wheel ---
-        let isMouseDown = false;
-        let startX = 0;
-        let scrollLeftStart = 0;
-
-        scrollRow.setAttribute('draggable', 'false');
-        scrollRow.addEventListener('dragstart', (e) => {
-            e.preventDefault();
-            return false;
-        });
-
-        const onRowMouseMove = (e) => {
-            if (!isMouseDown) return;
-            const x = e.pageX - scrollRow.offsetLeft;
-            const walk = (x - startX) * 1.5;
-            if (Math.abs(walk) > 6) {
-                scrollRow._hasDragged = true;
-                scrollRow.classList.add('is-dragging');
-                e.preventDefault();
-            }
-            if (scrollRow._hasDragged) {
-                scrollRow.scrollLeft = scrollLeftStart - walk;
-                pauseAutoScroll();
-            }
-        };
-
-        const onRowMouseUp = () => {
-            window.removeEventListener('mousemove', onRowMouseMove);
-            window.removeEventListener('mouseup', onRowMouseUp);
-            if (isMouseDown) {
-                isMouseDown = false;
-                scrollRow.classList.remove('is-dragging');
-                if (scrollRow._hasDragged) {
-                    setTimeout(() => {
-                        scrollRow._hasDragged = false;
-                    }, 80);
-                }
-                scheduleAutoScroll();
-            }
-        };
-
-        scrollRow.addEventListener('mousedown', (e) => {
-            if (e.target.closest('.delete-photo-btn') || e.target.closest('.row-nav-arrow')) return;
-            isMouseDown = true;
-            scrollRow._hasDragged = false;
-            startX = e.pageX - scrollRow.offsetLeft;
-            scrollLeftStart = scrollRow.scrollLeft;
-            pauseAutoScroll();
-            window.addEventListener('mousemove', onRowMouseMove);
-            window.addEventListener('mouseup', onRowMouseUp);
-        });
-
-        // Allow vertical wheel to scroll the page naturally without scrolling the row.
-        scrollRow.addEventListener('wheel', (e) => {
-            if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-                pauseAutoScroll();
-                scheduleAutoScroll();
-            }
-        }, { passive: true });
-
-        // --- Auto-Move / Silky Continuous Drift after 1.3s of Inactivity ---
-        let autoScrollRaf = null;
-        let idleTimer = null;
-        let turnaroundTimer = null;
-        let lastTimestamp = null;
-        const scrollSpeedPxPerSec = 50; // 50px/second smooth continuous drift
-        let autoDir = 1; // 1 = right, -1 = left
-        let isVisible = false;
-        let isInteracting = false;
-        let isProgrammaticScroll = false;
-        let currentScrollLeft = scrollRow.scrollLeft;
-
-        const startAutoScroll = () => {
-            if (autoScrollRaf || !isVisible || isInteracting || isMouseDown) return;
-            if (turnaroundTimer) {
-                clearTimeout(turnaroundTimer);
-                turnaroundTimer = null;
-            }
-            lastTimestamp = null;
-            currentScrollLeft = scrollRow.scrollLeft;
-
-            const step = (timestamp) => {
-                if (!isVisible || isInteracting || isMouseDown) {
-                    autoScrollRaf = null;
-                    lastTimestamp = null;
-                    return;
-                }
-
-                if (!lastTimestamp) lastTimestamp = timestamp;
-                const deltaSec = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
-                lastTimestamp = timestamp;
-
-                const maxScroll = scrollRow.scrollWidth - scrollRow.clientWidth;
-                if (maxScroll > 15) {
-                    currentScrollLeft += scrollSpeedPxPerSec * deltaSec * autoDir;
-
-                    if (currentScrollLeft >= maxScroll - 2 && autoDir === 1) {
-                        currentScrollLeft = maxScroll;
-                        isProgrammaticScroll = true;
-                        scrollRow.scrollLeft = currentScrollLeft;
-                        autoDir = -1;
-                        autoScrollRaf = null;
-                        lastTimestamp = null;
-                        turnaroundTimer = setTimeout(() => {
-                            turnaroundTimer = null;
-                            startAutoScroll();
-                        }, 2000);
-                        return;
-                    }
-
-                    if (currentScrollLeft <= 2 && autoDir === -1) {
-                        currentScrollLeft = 0;
-                        isProgrammaticScroll = true;
-                        scrollRow.scrollLeft = currentScrollLeft;
-                        autoDir = 1;
-                        autoScrollRaf = null;
-                        lastTimestamp = null;
-                        turnaroundTimer = setTimeout(() => {
-                            turnaroundTimer = null;
-                            startAutoScroll();
-                        }, 2000);
-                        return;
-                    }
-
-                    isProgrammaticScroll = true;
-                    scrollRow.scrollLeft = currentScrollLeft;
-                }
-
-                autoScrollRaf = requestAnimationFrame(step);
-            };
-
-            autoScrollRaf = requestAnimationFrame(step);
-        };
-
-        const pauseAutoScroll = () => {
-            isInteracting = true;
-            if (idleTimer) clearTimeout(idleTimer);
-            if (turnaroundTimer) {
-                clearTimeout(turnaroundTimer);
-                turnaroundTimer = null;
-            }
-            if (autoScrollRaf) {
-                cancelAnimationFrame(autoScrollRaf);
-                autoScrollRaf = null;
-                lastTimestamp = null;
-            }
-            currentScrollLeft = scrollRow.scrollLeft;
-        };
-
-        const scheduleAutoScroll = () => {
-            if (idleTimer) clearTimeout(idleTimer);
-            if (turnaroundTimer) {
-                clearTimeout(turnaroundTimer);
-                turnaroundTimer = null;
-            }
-            idleTimer = setTimeout(() => {
-                isInteracting = false;
-                startAutoScroll();
-            }, 1300);
-        };
-
-        scrollRow.addEventListener('mouseenter', pauseAutoScroll);
-        scrollRow.addEventListener('mouseleave', () => {
-            if (!isMouseDown) scheduleAutoScroll();
-        });
-        scrollRow.addEventListener('touchstart', pauseAutoScroll, { passive: true });
-        scrollRow.addEventListener('touchmove', pauseAutoScroll, { passive: true });
-        scrollRow.addEventListener('touchend', scheduleAutoScroll, { passive: true });
-        scrollRow.addEventListener('touchcancel', scheduleAutoScroll, { passive: true });
-        scrollRow.addEventListener('scroll', () => {
-            if (isProgrammaticScroll) {
-                isProgrammaticScroll = false;
-                return;
-            }
-            currentScrollLeft = scrollRow.scrollLeft;
-            pauseAutoScroll();
-            scheduleAutoScroll();
-        }, { passive: true });
-
-        const rowObserver = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                isVisible = entry.isIntersecting;
-                if (isVisible) {
-                    scheduleAutoScroll();
-                } else {
-                    pauseAutoScroll();
-                }
-            });
-        }, { threshold: 0.15 });
-
-        rowObserver.observe(scrollRow);
-
-        const limit = 15; // Load enough to fill wide screens
-        const imagesToShow = cat.urls.slice(0, limit);
-        const hasMore = cat.urls.length > 5;
-
-        imagesToShow.forEach((url, idx) => {
-            const isPriority = (catIdx === 0 && idx < 4);
-            scrollRow.appendChild(createCategoryImgElem(cat, url, scrollRow, isPriority));
-        });
-
-        // Luxury End-Card Tile (Never blocks images, fluidly accessible via scroll/swipe)
-        if (hasMore) {
-            scrollRow.appendChild(buildSeeAllCard(cat, imagesToShow.length));
-        }
-
-        const scrollWrapper = document.createElement('div');
-        scrollWrapper.className = 'scrollable-row-wrapper';
-        scrollWrapper.appendChild(scrollRow);
-
-        // Floating Desktop Chevron Arrows
-        const prevArrow = document.createElement('button');
-        prevArrow.className = 'row-nav-arrow nav-prev';
-        prevArrow.setAttribute('aria-label', 'Previous photos');
-        prevArrow.innerHTML = '&lsaquo;';
-        prevArrow.addEventListener('click', (e) => {
-            e.stopPropagation();
-            scrollRow.scrollBy({ left: -450, behavior: 'smooth' });
-            pauseAutoScroll();
-            scheduleAutoScroll();
-        });
-
-        const nextArrow = document.createElement('button');
-        nextArrow.className = 'row-nav-arrow nav-next';
-        nextArrow.setAttribute('aria-label', 'Next photos');
-        nextArrow.innerHTML = '&rsaquo;';
-        nextArrow.addEventListener('click', (e) => {
-            e.stopPropagation();
-            scrollRow.scrollBy({ left: 450, behavior: 'smooth' });
-            pauseAutoScroll();
-            scheduleAutoScroll();
-        });
-
-        scrollWrapper.appendChild(prevArrow);
-        scrollWrapper.appendChild(nextArrow);
-
-        rowDiv.appendChild(scrollWrapper);
-        return rowDiv;
-    };
-
-    const updateCategoryRowAdminState = (rowDiv, cat, catIdx) => {
-        // 1. Reconcile header meta
-        const meta = rowDiv.querySelector('.category-meta');
-        if (meta) {
-            const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-            meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
-        }
-
-        // 2. Reconcile View Set button count & link
-        const actionsDiv = rowDiv.querySelector('.category-actions');
-        if (actionsDiv) {
-            const viewSetBtn = actionsDiv.querySelector('.view-set-header-btn');
-            if (viewSetBtn) {
-                viewSetBtn.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
-                viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
-            }
-
-            showOffer(actionsDiv, cat.categoryId, cat, isAdmin);
-            // Reconcile Admin Action Buttons (Archive + Delete)
-            let archCatBtn = actionsDiv.querySelector('.archive-category-btn');
-            let delCatBtn = actionsDiv.querySelector('.delete-category-btn');
-
-            if (isAdmin && cat.categoryId !== 'single-shots') {
-                if (!archCatBtn) {
-                    archCatBtn = document.createElement('button');
-                    archCatBtn.className = 'archive-category-btn';
-                    archCatBtn.innerText = 'Archive Set';
-                    archCatBtn.addEventListener('click', () => archiveCategory(cat.categoryId));
-                    actionsDiv.appendChild(archCatBtn);
-                }
-
-                if (!delCatBtn) {
-                    delCatBtn = document.createElement('button');
-                    delCatBtn.className = 'delete-category-btn';
-                    delCatBtn.innerText = 'Delete Set';
-                    delCatBtn.addEventListener('click', () => deleteCategory(cat.categoryId, cat.urls, cat.thumbUrls));
-                    actionsDiv.appendChild(delCatBtn);
-                } else {
-                    actionsDiv.appendChild(delCatBtn);
-                }
-            } else {
-                if (archCatBtn) archCatBtn.remove();
-                if (delCatBtn) delCatBtn.remove();
-            }
-        }
-
-        // 3. Reconcile photos inside .scrollable-row (insert newly unhidden photos, remove hidden ones, update badges)
-        const scrollRow = rowDiv.querySelector('.scrollable-row');
-        if (scrollRow) {
-            const limit = 15;
-            const imagesToShow = cat.urls.slice(0, limit);
-            const hasMore = cat.urls.length > 5;
-
-            const existingContainers = new Map();
-            scrollRow.querySelectorAll('.img-container[data-url]').forEach(c => {
-                existingContainers.set(c.dataset.url, c);
-            });
-
-            const existingSeeAllCard = scrollRow.querySelector('.see-all-card');
-
-            imagesToShow.forEach((url, idx) => {
-                let wrapper = existingContainers.get(url);
-                if (wrapper) {
-                    existingContainers.delete(url);
-
-                    const img = wrapper.querySelector('img.row-img');
-                    if (img) {
-                        const targetThumb = getThumbnailUrl(url, cat);
-                        if (targetThumb && img.dataset.src && img.dataset.src !== targetThumb) {
-                            img.dataset.src = targetThumb;
-                        } else if (targetThumb && img.src && !img.src.startsWith('data:') && img.src !== targetThumb) {
-                            img.src = targetThumb;
-                        }
-                    }
-
-                    // Reconcile delete photo button
-                    let delPhotoBtn = wrapper.querySelector('.delete-photo-btn');
-                    if (isAdmin) {
-                        if (!delPhotoBtn) {
-                            delPhotoBtn = document.createElement('button');
-                            delPhotoBtn.className = 'delete-photo-btn';
-                            delPhotoBtn.innerHTML = '&times;';
-                            delPhotoBtn.addEventListener('click', (e) => {
-                                e.stopPropagation();
-                                deletePhoto(cat.categoryId, url);
-                            });
-                            wrapper.appendChild(delPhotoBtn);
-                        }
-                    } else if (delPhotoBtn) {
-                        delPhotoBtn.remove();
-                    }
-
-                    // Reconcile archived badge
-                    let badge = wrapper.querySelector('.photo-archived-badge');
-                    const isPhotoArchived = cat.archivedUrls && cat.archivedUrls.includes(url);
-                    if (isAdmin && showArchived && isPhotoArchived) {
-                        if (!badge) {
-                            badge = document.createElement('div');
-                            badge.className = 'photo-archived-badge';
-                            badge.innerText = 'Archived';
-                            wrapper.appendChild(badge);
-                        }
-                    } else if (badge) {
-                        badge.remove();
-                    }
-                } else {
-                    wrapper = createCategoryImgElem(cat, url, scrollRow, catIdx === 0 && idx < 4);
-                }
-
-                if (existingSeeAllCard) {
-                    scrollRow.insertBefore(wrapper, existingSeeAllCard);
-                } else {
-                    scrollRow.appendChild(wrapper);
-                }
-            });
-
-            // Remove containers for images no longer visible (e.g. when showArchived is toggled off)
-            existingContainers.forEach(wrapper => {
-                if (photoshootsViewportObserver) {
-                    photoshootsViewportObserver.unobserve(wrapper);
-                }
-                wrapper.remove();
-            });
-
-            // Reconcile seeAllCard
-            if (hasMore) {
-                if (existingSeeAllCard) {
-                    const remaining = cat.urls.length - imagesToShow.length;
-                    existingSeeAllCard.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}`;
-                    existingSeeAllCard.innerHTML = `
-                        <div class="see-all-card-inner">
-                            <span class="see-all-plus">${remaining > 0 ? '+' + remaining : '&rarr;'}</span>
-                            <span class="see-all-label">Full Editorial</span>
-                            <span class="see-all-count">${cat.urls.length} Photos</span>
-                            <span class="see-all-arrow">&rarr;</span>
-                        </div>
-                    `;
-                    scrollRow.appendChild(existingSeeAllCard);
-                } else {
-                    scrollRow.appendChild(buildSeeAllCard(cat, imagesToShow.length));
-                }
-            } else if (existingSeeAllCard) {
-                existingSeeAllCard.remove();
-            }
-        }
-    };
-
-    const renderSetsView = (sets) => {
-        if (flowContainer) flowContainer.style.display = 'none';
-        categoriesContainer.style.display = 'block';
-        noResults.style.display = 'none';
-
-        if (sets.length === 0) {
-            categoriesContainer.innerHTML = '';
-            noResults.style.display = 'block';
-            return;
-        }
-
-        if (!photoshootsViewportObserver) {
-            photoshootsViewportObserver = new IntersectionObserver((entries, observer) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        const wrapper = entry.target;
-                        const img = wrapper.querySelector('img.row-img');
-                        if (img && img.dataset.src) {
-                            const targetSrc = img.dataset.src;
-                            img.removeAttribute('data-src');
-                            img.src = targetSrc;
-                            if (img.complete && img.naturalWidth > 0) {
-                                if (typeof img._markLoaded === 'function') {
-                                    img._markLoaded();
-                                } else {
-                                    img.classList.add('is-loaded');
-                                    wrapper.classList.add('img-loaded');
-                                }
-                            }
-                        }
-                        observer.unobserve(wrapper);
-                    }
-                });
-            }, {
-                root: null,
-                rootMargin: window.innerWidth <= 768 ? '200px 50px' : '500px 150px',
-                threshold: 0
-            });
-        }
-
-        // 1. Remove skeleton rows if any exist
-        const skeletonRows = categoriesContainer.querySelectorAll('.skeleton-row, .category-row:has(.skeleton)');
-        skeletonRows.forEach(sr => sr.remove());
-
-        // 2. Map existing rows by categoryId
-        const existingRows = new Map();
-        categoriesContainer.querySelectorAll('.category-row[data-category-id]').forEach(r => {
-            existingRows.set(r.dataset.categoryId, r);
-        });
-
-        // 3. Reconcile rows: reuse existing rows to preserve image DOM nodes and scroll state!
-        sets.forEach((cat, catIdx) => {
-            if (existingRows.has(cat.categoryId)) {
-                const existingRow = existingRows.get(cat.categoryId);
-                existingRows.delete(cat.categoryId);
-                updateCategoryRowAdminState(existingRow, cat, catIdx);
-                categoriesContainer.appendChild(existingRow);
-            } else {
-                const newRow = buildCategoryRow(cat, catIdx);
-                categoriesContainer.appendChild(newRow);
-            }
-        });
-
-        // 4. Remove leftover rows
-        existingRows.forEach(row => row.remove());
     };
 
     // --- Master Render Function ---
@@ -1851,6 +1154,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (currentView === 'flow') {
             renderFlowView(sets);
         } else {
+            renderFlowView(null);
             renderSetsView(sets);
         }
     };

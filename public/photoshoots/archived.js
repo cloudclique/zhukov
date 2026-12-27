@@ -1,10 +1,12 @@
-import { freeFirst, showOffer } from "../collection-shop.js?v=3";
+import { createFlowSelection, setPhotoSource } from "../media-access.js?v=5";
+import { setCards, setSkeletons } from "./set-cards.js?v=1";
+import { freeFirst } from "../collection-shop.js?v=3";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
-import { deletePhotoshootSet } from "./delete-set-helper.js";
+import { deletePhotoshootSet } from "./delete-set-helper.js?v=2";
 import { getRatio, setRatio } from "./image-ratios.js";
 import { setupCollection } from "./collection.js?v=5";
 import { createMasonry } from "./masonry.js";
@@ -75,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (categoriesContainer) categoriesContainer.style.display = 'none';
             } else {
                 if (flowContainer) flowContainer.style.display = 'none';
-                if (categoriesContainer) categoriesContainer.style.display = 'block';
+                if (categoriesContainer) categoriesContainer.style.display = 'grid';
             }
         } else if (state === 'error') {
             if (loadingMsg) {
@@ -111,8 +113,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         const targetSrc = imgElement.dataset.fullUrl || imgElement.dataset.src || imgElement.src;
+        lightboxImg.toggleAttribute('data-flow', currentView === 'flow');
         lightboxImg.dataset.collection = categoryId || '';
-        lightboxImg.src = targetSrc;
+        setPhotoSource(lightboxImg, targetSrc);
 
         const rawModel = (modelName || imgElement.dataset.model || photoModelMap.get(targetSrc) || '').trim();
         const validModel = (rawModel && rawModel.toLowerCase() !== 'unknown' && rawModel.toLowerCase() !== 'mixed' && rawModel !== '/') ? rawModel : '';
@@ -211,11 +214,13 @@ document.addEventListener('DOMContentLoaded', () => {
         
         setTimeout(() => {
             lightbox.style.display = 'none';
-            if (lightboxImg) lightboxImg.src = '';
+            if (lightboxImg) setPhotoSource(lightboxImg, '');
             if (lightboxSetName) lightboxSetName.textContent = 'ARCHIVE';
             if (lightboxActions) lightboxActions.style.display = 'none';
         }, 300);
     };
+
+    lightboxImg?.addEventListener('media-unavailable', () => closeLightbox(true));
 
     if (lightboxActions) {
         lightboxActions.addEventListener('click', (e) => {
@@ -344,6 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             date: data.date || '1970-01-01T00:00:00.000Z',
                             urls: freeFirst([...data.urls].reverse()),
                             sale: data.sale,
+                            setCoverUrl: data.setCoverUrl || null,
                             thumbUrls: setThumbUrls
                         });
                     }
@@ -548,30 +554,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         } else {
-            if (flowContainer) flowContainer.style.display = 'none';
-            if (categoriesContainer) {
-                categoriesContainer.style.display = 'block';
-                categoriesContainer.innerHTML = '';
-                for (let i = 0; i < 2; i++) {
-                    categoriesContainer.innerHTML += `
-                        <div class="category-row">
-                            <div class="category-header">
-                                <div style="width: 100%;">
-                                    <div class="skeleton skeleton-text skeleton-title"></div>
-                                    <div class="skeleton skeleton-text skeleton-meta"></div>
-                                </div>
-                            </div>
-                            <div class="scrollable-row-wrapper">
-                                <div class="scrollable-row" style="mask-image: none; -webkit-mask-image: none;">
-                                    <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                                    <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                                    <div class="skeleton skeleton-img img-container" style="aspect-ratio: 2 / 3; flex-shrink: 0;"></div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                }
-            }
+            flowContainer.style.display = 'none';
+            setSkeletons(categoriesContainer);
         }
     };
 
@@ -614,10 +598,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let flowViewportObserver = null;
 
-    const renderFlowView = (sets) => {
-        if (archivedViewportObserver) {
-            archivedViewportObserver.disconnect();
-        }
+    const renderFlowView = createFlowSelection(FLOW_VIEW_IMAGES_PER_SET, (flowItems, pending) => {
         if (flowViewportObserver) {
             flowViewportObserver.disconnect();
         }
@@ -627,8 +608,9 @@ document.addEventListener('DOMContentLoaded', () => {
             flowContainer.innerHTML = '';
         }
 
-        if (sets.length === 0) {
-            showViewState('empty');
+        if (!flowItems.length) {
+            flowContainer.style.height = '';
+            if (!pending) showViewState('empty');
             return;
         }
 
@@ -640,7 +622,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (img && img.dataset.src) {
                         const targetSrc = img.dataset.src;
                         img.removeAttribute('data-src');
-                        img.src = targetSrc;
+                        setPhotoSource(img, targetSrc);
                         if (img.complete) imageReady(wrapper, img);
                     }
                     observer.unobserve(wrapper);
@@ -651,20 +633,6 @@ document.addEventListener('DOMContentLoaded', () => {
             rootMargin: window.innerWidth <= 768 ? '200px 50px' : '500px 150px',
             threshold: 0
         });
-
-        const flowItems = [];
-        sets.forEach(cat => {
-            const limit = typeof FLOW_VIEW_IMAGES_PER_SET === 'number' && FLOW_VIEW_IMAGES_PER_SET > 0 ? FLOW_VIEW_IMAGES_PER_SET : 9;
-            const urls = (cat.urls || []).slice(0, limit);
-            urls.forEach(url => {
-                flowItems.push({ url, cat });
-            });
-        });
-
-        if (flowItems.length === 0) {
-            showViewState('empty');
-            return;
-        }
 
         const escapeHtml = (str) => String(str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 
@@ -679,7 +647,7 @@ document.addEventListener('DOMContentLoaded', () => {
             img.dataset.fullUrl = url;
 
             if (isPriority) {
-                img.src = displaySrc;
+                setPhotoSource(img, displaySrc);
                 img.loading = 'eager';
                 img.decoding = 'async';
                 img.setAttribute('fetchpriority', 'high');
@@ -699,7 +667,7 @@ document.addEventListener('DOMContentLoaded', () => {
             img.addEventListener('error', () => {
                 if (img.src && !img.src.startsWith('data:image/svg+xml')) {
                     if (img.src !== url) {
-                        img.src = url;
+                        setPhotoSource(img, url);
                         return;
                     }
                     wrapper.classList.add('img-loaded');
@@ -783,459 +751,20 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         scheduleMasonryLayout();
-    };
+    });
 
-    // ==========================================================================
-    // SETS VIEW — ORIGINAL HORIZONTAL SERIES (Kept 100% Intact)
-    // ==========================================================================
-    let archivedViewportObserver = null;
-
-    const renderSetsView = (sets) => {
-        if (flowViewportObserver) {
-            flowViewportObserver.disconnect();
-        }
-        if (flowContainer) flowContainer.style.display = 'none';
-        if (categoriesContainer) categoriesContainer.style.display = 'block';
-
-        categoriesContainer.innerHTML = '';
-
-        if (archivedViewportObserver) {
-            archivedViewportObserver.disconnect();
-        }
-
-        archivedViewportObserver = new IntersectionObserver((entries, observer) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    const wrapper = entry.target;
-                    const img = wrapper.querySelector('img.row-img');
-                    if (img && img.dataset.src) {
-                        const targetSrc = img.dataset.src;
-                        img.removeAttribute('data-src');
-                        img.src = targetSrc;
-                        if (img.complete && img.naturalWidth > 0) {
-                            img.classList.add('is-loaded');
-                            wrapper.classList.add('img-loaded');
-                        }
-                    }
-                    observer.unobserve(wrapper);
-                }
-            });
-        }, {
-            root: null,
-            rootMargin: window.innerWidth <= 768 ? '200px 50px' : '500px 150px',
-            threshold: 0
-        });
-
-        if (sets.length === 0) {
-            showViewState('empty');
-            return;
-        }
-
-        sets.forEach((cat, catIdx) => {
-            const rowDiv = document.createElement('div');
-            rowDiv.className = 'category-row';
-
-            // Header
-            const headerDiv = document.createElement('div');
-            headerDiv.className = 'category-header';
-            
-            const title = document.createElement('h2');
-            title.className = 'category-title';
-            const titleLink = document.createElement('a');
-            titleLink.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}&from=archived`;
-            titleLink.innerText = cat.categoryName;
-            title.appendChild(titleLink);
-
-            const meta = document.createElement('div');
-            meta.className = 'category-meta';
-            const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
-            meta.innerText = `${cat.modelName} | ${catalogView.themeTitle(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
-            const infoDiv = document.createElement('div');
-            infoDiv.className = 'category-info';
-            infoDiv.appendChild(title);
-            infoDiv.appendChild(meta);
-            headerDiv.appendChild(infoDiv);
-            
-            const actionsDiv = document.createElement('div');
-            actionsDiv.className = 'category-actions';
-
-            const viewSetBtn = document.createElement('a');
-            viewSetBtn.className = 'view-set-header-btn';
-            viewSetBtn.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}&from=archived`;
-            viewSetBtn.innerHTML = `View Set <span style="opacity: 0.65;">(${cat.urls.length})</span> <span class="arrow">&rarr;</span>`;
-            actionsDiv.appendChild(viewSetBtn);
-            showOffer(actionsDiv, cat.categoryId, cat, true);
-
-            // Admin Action Buttons (Unarchive + Delete)
-            const unarchBtn = document.createElement('button');
-            unarchBtn.className = 'unarchive-category-btn';
-            unarchBtn.title = 'Restore set to public gallery';
-            unarchBtn.textContent = '\u21a9 ' + window.zhLocale.text('Unarchive Set');
-            unarchBtn.addEventListener('click', () => unarchiveCategory(cat.categoryId, rowDiv));
-
-            const delCatBtn = document.createElement('button');
-            delCatBtn.className = 'delete-category-btn';
-            delCatBtn.innerText = 'Delete Set';
-            delCatBtn.addEventListener('click', () => deleteCategory(cat.categoryId, rowDiv, cat.urls, cat.thumbUrls));
-
-            actionsDiv.appendChild(unarchBtn);
-            actionsDiv.appendChild(delCatBtn);
-            headerDiv.appendChild(actionsDiv);
-            
-            rowDiv.appendChild(headerDiv);
-
-            // Images Container
-            const scrollRow = document.createElement('div');
-            scrollRow.className = 'scrollable-row';
-
-            // --- PC Drag-to-Scroll & Smooth Wheel ---
-            let isMouseDown = false;
-            let startX = 0;
-            let scrollLeftStart = 0;
-            let hasDragged = false;
-
-            scrollRow.setAttribute('draggable', 'false');
-            scrollRow.addEventListener('dragstart', (e) => {
-                e.preventDefault();
-                return false;
-            });
-
-            const onRowMouseMove = (e) => {
-                if (!isMouseDown) return;
-                const x = e.pageX - scrollRow.offsetLeft;
-                const walk = (x - startX) * 1.5;
-                if (Math.abs(walk) > 6) {
-                    hasDragged = true;
-                    scrollRow.classList.add('is-dragging');
-                    e.preventDefault();
-                }
-                if (hasDragged) {
-                    scrollRow.scrollLeft = scrollLeftStart - walk;
-                    pauseAutoScroll();
-                }
-            };
-
-            const onRowMouseUp = () => {
-                window.removeEventListener('mousemove', onRowMouseMove);
-                window.removeEventListener('mouseup', onRowMouseUp);
-                if (isMouseDown) {
-                    isMouseDown = false;
-                    scrollRow.classList.remove('is-dragging');
-                    if (hasDragged) {
-                        setTimeout(() => {
-                            hasDragged = false;
-                        }, 80);
-                    }
-                    scheduleAutoScroll();
-                }
-            };
-
-            scrollRow.addEventListener('mousedown', (e) => {
-                if (e.target.closest('.delete-photo-btn') || e.target.closest('.row-nav-arrow')) return;
-                isMouseDown = true;
-                hasDragged = false;
-                startX = e.pageX - scrollRow.offsetLeft;
-                scrollLeftStart = scrollRow.scrollLeft;
-                pauseAutoScroll();
-                window.addEventListener('mousemove', onRowMouseMove);
-                window.addEventListener('mouseup', onRowMouseUp);
-            });
-
-            // Allow vertical wheel to scroll the page naturally without scrolling the row.
-            // Only pause auto-scroll if user is explicitly scrolling horizontally (e.g. trackpad swipe).
-            scrollRow.addEventListener('wheel', (e) => {
-                if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-                    pauseAutoScroll();
-                    scheduleAutoScroll();
-                }
-            }, { passive: true });
-
-            // --- Auto-Move / Silky Continuous Drift after 1.3s of Inactivity ---
-            let autoScrollRaf = null;
-            let idleTimer = null;
-            let turnaroundTimer = null;
-            let lastTimestamp = null;
-            const scrollSpeedPxPerSec = 50; // 50px/second smooth continuous drift
-            let autoDir = 1; // 1 = right, -1 = left
-            let isVisible = false;
-            let isInteracting = false;
-            let isProgrammaticScroll = false;
-            let currentScrollLeft = scrollRow.scrollLeft;
-
-            const startAutoScroll = () => {
-                if (autoScrollRaf || !isVisible || isInteracting || isMouseDown) return;
-                if (turnaroundTimer) {
-                    clearTimeout(turnaroundTimer);
-                    turnaroundTimer = null;
-                }
-                lastTimestamp = null;
-                currentScrollLeft = scrollRow.scrollLeft;
-
-                const step = (timestamp) => {
-                    if (!isVisible || isInteracting || isMouseDown) {
-                        autoScrollRaf = null;
-                        lastTimestamp = null;
-                        return;
-                    }
-
-                    if (!lastTimestamp) lastTimestamp = timestamp;
-                    const deltaSec = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
-                    lastTimestamp = timestamp;
-
-                    const maxScroll = scrollRow.scrollWidth - scrollRow.clientWidth;
-                    if (maxScroll > 15) {
-                        currentScrollLeft += scrollSpeedPxPerSec * deltaSec * autoDir;
-
-                        // Reached right edge: clamp, pause for 2s, then scroll back
-                        if (currentScrollLeft >= maxScroll - 2 && autoDir === 1) {
-                            currentScrollLeft = maxScroll;
-                            isProgrammaticScroll = true;
-                            scrollRow.scrollLeft = currentScrollLeft;
-                            autoDir = -1;
-                            autoScrollRaf = null;
-                            lastTimestamp = null;
-                            turnaroundTimer = setTimeout(() => {
-                                turnaroundTimer = null;
-                                startAutoScroll();
-                            }, 2000);
-                            return;
-                        }
-
-                        // Reached left edge: clamp, pause for 2s, then scroll forward
-                        if (currentScrollLeft <= 2 && autoDir === -1) {
-                            currentScrollLeft = 0;
-                            isProgrammaticScroll = true;
-                            scrollRow.scrollLeft = currentScrollLeft;
-                            autoDir = 1;
-                            autoScrollRaf = null;
-                            lastTimestamp = null;
-                            turnaroundTimer = setTimeout(() => {
-                                turnaroundTimer = null;
-                                startAutoScroll();
-                            }, 2000);
-                            return;
-                        }
-
-                        isProgrammaticScroll = true;
-                        scrollRow.scrollLeft = currentScrollLeft;
-                    }
-
-                    autoScrollRaf = requestAnimationFrame(step);
-                };
-
-                autoScrollRaf = requestAnimationFrame(step);
-            };
-
-            const pauseAutoScroll = () => {
-                isInteracting = true;
-                if (idleTimer) clearTimeout(idleTimer);
-                if (turnaroundTimer) {
-                    clearTimeout(turnaroundTimer);
-                    turnaroundTimer = null;
-                }
-                if (autoScrollRaf) {
-                    cancelAnimationFrame(autoScrollRaf);
-                    autoScrollRaf = null;
-                    lastTimestamp = null;
-                }
-                currentScrollLeft = scrollRow.scrollLeft;
-            };
-
-            const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-
-            const scheduleAutoScroll = () => {
-                if (isTouchDevice) return;
-                if (idleTimer) clearTimeout(idleTimer);
-                if (turnaroundTimer) {
-                    clearTimeout(turnaroundTimer);
-                    turnaroundTimer = null;
-                }
-                idleTimer = setTimeout(() => {
-                    isInteracting = false;
-                    startAutoScroll();
-                }, 1300);
-            };
-
-            scrollRow.addEventListener('mouseenter', pauseAutoScroll);
-            scrollRow.addEventListener('mouseleave', () => {
-                if (!isMouseDown) scheduleAutoScroll();
-            });
-            scrollRow.addEventListener('touchstart', pauseAutoScroll, { passive: true });
-            scrollRow.addEventListener('touchmove', pauseAutoScroll, { passive: true });
-            scrollRow.addEventListener('touchend', scheduleAutoScroll, { passive: true });
-            scrollRow.addEventListener('touchcancel', scheduleAutoScroll, { passive: true });
-            scrollRow.addEventListener('scroll', () => {
-                if (isProgrammaticScroll) {
-                    isProgrammaticScroll = false;
-                    return;
-                }
-                currentScrollLeft = scrollRow.scrollLeft;
-                pauseAutoScroll();
-                scheduleAutoScroll();
-            }, { passive: true });
-
-
-            const rowObserver = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    isVisible = entry.isIntersecting;
-                    if (isVisible) {
-                        scheduleAutoScroll();
-                    } else {
-                        pauseAutoScroll();
-                    }
-                });
-            }, { threshold: 0.15 });
-
-            rowObserver.observe(scrollRow);
-
-            const limit = 15;
-            const imagesToShow = cat.urls.slice(0, limit);
-            const hasMore = cat.urls.length > 5;
-
-            const createImgElem = (url, isPriority = false) => {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'img-container';
-                wrapper.setAttribute('draggable', 'false');
-                wrapper.addEventListener('dragstart', (e) => {
-                    e.preventDefault();
-                    return false;
-                });
-
-                const ratio = getRatio(url) || (2 / 3);
-                wrapper.style.aspectRatio = `${ratio}`;
-                wrapper.style.width = 'auto';
-                
-                const displaySrc = getThumbnailUrl(url, cat) || url;
-                const img = document.createElement('img');
-                img.className = 'row-img';
-                img.dataset.fullUrl = url;
-
-                if (isPriority) {
-                    img.src = displaySrc;
-                    img.loading = 'eager';
-                    img.decoding = 'async';
-                    img.setAttribute('fetchpriority', 'high');
-                } else {
-                    img.dataset.src = displaySrc;
-                    const svgW = Math.round(1000 * ratio);
-                    img.src = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${svgW} 1000'%3E%3C/svg%3E`;
-                    img.loading = 'lazy';
-                    img.decoding = 'async';
-                    img.setAttribute('fetchpriority', 'low');
-                }
-                img.draggable = false;
-                img.setAttribute('draggable', 'false');
-                img.addEventListener('dragstart', (e) => {
-                    e.preventDefault();
-                    return false;
-                });
-
-                const markLoaded = () => {
-                    if (img.naturalWidth && img.naturalHeight) {
-                        const actualRatio = img.naturalWidth / img.naturalHeight;
-                        setRatio(url, actualRatio);
-                        wrapper.style.aspectRatio = `${actualRatio}`;
-                        wrapper.style.width = 'auto';
-                        img.style.aspectRatio = `${actualRatio}`;
-                    }
-                    img.classList.add('is-loaded');
-                    wrapper.classList.add('img-loaded');
-                };
-
-                if (img.complete && img.naturalWidth > 0 && img.src && !img.src.startsWith('data:')) {
-                    markLoaded();
-                } else {
-                    img.addEventListener('load', () => {
-                        if (img.src && !img.src.startsWith('data:')) {
-                            markLoaded();
-                        }
-                    });
-                }
-
-                img.addEventListener('error', () => {
-                    if (img.src && !img.src.startsWith('data:') && img.src !== url) {
-                        img.src = url;
-                        return;
-                    }
-                    markLoaded();
-                });
-
-                const specificModel = (cat.categoryId === 'single-shots')
-                    ? (photoModelMap.get(url) || '')
-                    : (photoModelMap.get(url) || ((cat.modelName && cat.modelName.toLowerCase() !== 'unknown' && cat.modelName.toLowerCase() !== 'mixed') ? cat.modelName : ''));
-                if (specificModel) {
-                    img.dataset.model = specificModel;
-                }
-
-                img.addEventListener('click', () => {
-                    if (hasDragged) return;
-                    openLightbox(img, cat.categoryName || 'ARCHIVE', cat.categoryId, specificModel);
-                });
-                
-                attachTiltEffect(wrapper);
-                wrapper.appendChild(img);
-
-                if (archivedViewportObserver && !isPriority) {
-                    archivedViewportObserver.observe(wrapper);
-                }
-
-                return wrapper;
-            };
-
-            imagesToShow.forEach((url, idx) => {
-                const isPriority = (catIdx === 0 && idx < 4);
-                scrollRow.appendChild(createImgElem(url, isPriority));
-            });
-
-            // Luxury End-Card Tile
-            if (hasMore) {
-                const seeAllCard = document.createElement('a');
-                seeAllCard.className = 'see-all-card';
-                seeAllCard.href = `/photoshoots/gallery.html?id=${encodeURIComponent(cat.categoryId)}&from=archived`;
-                const remaining = cat.urls.length - imagesToShow.length;
-                seeAllCard.innerHTML = `
-                    <div class="see-all-card-inner">
-                        <span class="see-all-plus">${remaining > 0 ? '+' + remaining : '&rarr;'}</span>
-                        <span class="see-all-label">Full Editorial</span>
-                        <span class="see-all-count">${cat.urls.length} Photos</span>
-                        <span class="see-all-arrow">&rarr;</span>
-                    </div>
-                `;
-                scrollRow.appendChild(seeAllCard);
-            }
-
-            const scrollWrapper = document.createElement('div');
-            scrollWrapper.className = 'scrollable-row-wrapper';
-            scrollWrapper.appendChild(scrollRow);
-
-            // Floating Desktop Chevron Arrows
-            const prevArrow = document.createElement('button');
-            prevArrow.className = 'row-nav-arrow nav-prev';
-            prevArrow.setAttribute('aria-label', 'Previous photos');
-            prevArrow.innerHTML = '&lsaquo;';
-            prevArrow.addEventListener('click', (e) => {
-                e.stopPropagation();
-                scrollRow.scrollBy({ left: -450, behavior: 'smooth' });
-                pauseAutoScroll();
-                scheduleAutoScroll();
-            });
-
-            const nextArrow = document.createElement('button');
-            nextArrow.className = 'row-nav-arrow nav-next';
-            nextArrow.setAttribute('aria-label', 'Next photos');
-            nextArrow.innerHTML = '&rsaquo;';
-            nextArrow.addEventListener('click', (e) => {
-                e.stopPropagation();
-                scrollRow.scrollBy({ left: 450, behavior: 'smooth' });
-                pauseAutoScroll();
-                scheduleAutoScroll();
-            });
-
-            scrollWrapper.appendChild(prevArrow);
-            scrollWrapper.appendChild(nextArrow);
-
-            rowDiv.appendChild(scrollWrapper);
-            categoriesContainer.appendChild(rowDiv);
+    const renderSetsView = sets => {
+        flowContainer.style.display = 'none';
+        showViewState(sets.length ? 'content' : 'empty');
+        if (!sets.length) return;
+        setCards(categoriesContainer, sets, {
+            admin: true, archived: true,
+            onArchive: unarchiveCategory,
+            onDelete: (cat, card) => deleteCategory(cat.categoryId, card, cat.urls, cat.thumbUrls),
+            themeTitle: catalogView.themeTitle,
+            thumbnail: getThumbnailUrl,
+            open: (img, cat, url) => openLightbox(img, cat.categoryName, cat.categoryId,
+                photoModelMap.get(url) || cat.modelName)
         });
     };
 
@@ -1256,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentView === 'flow') {
             renderFlowView(sets);
         } else {
+            renderFlowView(null);
             renderSetsView(sets);
         }
     };
@@ -1377,10 +907,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Authentication Logic ---
     onAuthStateChanged(auth, async (user) => {
+        ++loadReqId;
+        renderFlowView(null);
+        flowContainer.replaceChildren();
+        categoriesContainer.replaceChildren();
+        categoriesData = [];
+        showViewState('loading');
         if (user) {
             localStorage.setItem('zhukov_logged_in', 'true');
             try {
                 const userDoc = await getDoc(doc(db, 'users', user.uid));
+                if (auth.currentUser !== user) return;
                 if (userDoc.exists() && userDoc.data().role === 'admin') {
                     if (window.updateHeaderAuthState) window.updateHeaderAuthState(user, true);
                     loadArchivedPhotos();

@@ -22,6 +22,7 @@ const inFlight = new Map();
 let ready = false;
 let suspended = false;
 const permissions = new Map();
+const permissionLifetime = 45000;
 let epoch = 0;
 let config;
 let dialog;
@@ -64,13 +65,85 @@ function access(item, user) {
     if (!user || user.isAnonymous) return Promise.resolve({ allowed: false });
     const key = user.uid + '/' + item.group;
     const cached = permissions.get(key);
-    if (cached && Date.now() - cached.at < 45000) return cached.value;
-    const value = request('access', item, user).catch(error => {
+    if (cached && Date.now() - cached.at < permissionLifetime) return cached.value;
+    const entry = { at: Date.now() };
+    const value = request('access', item, user).then(result => {
+        entry.allowed = result.allowed === true;
+        return result;
+    }).catch(error => {
         if (permissions.get(key)?.value === value) permissions.delete(key);
         throw error;
     });
-    permissions.set(key, { value, at: Date.now() });
+    entry.value = value;
+    permissions.set(key, entry);
     return value;
+}
+
+// Keep the full set intact for Sets, the lightbox and editing. Flow may only
+// include a paid handle after this account's collection check succeeds.
+export function createFlowSelection(limit, render) {
+    let activeSets;
+    let revision = 0;
+    const failed = new Set();
+    function select(sets, decisions = new Map()) {
+        activeSets = sets;
+        const id = ++revision;
+        if (!sets) { failed.clear(); return; }
+        const user = ready && !suspended ? auth.currentUser : null;
+        const items = [];
+        const pending = new Map();
+        for (const cat of sets) {
+            let count = 0;
+            for (const url of cat.urls || []) {
+                if (typeof url !== 'string' || !url || failed.has(url)) continue;
+                if (url.startsWith(api + 'paid/')) {
+                    if (!user || user.isAnonymous) continue;
+                    const item = media(url);
+                    if (!item) continue;
+                    if (!decisions.has(item.group)) {
+                        const entry = permissions.get(user.uid + '/' + item.group);
+                        if (!entry || Date.now() - entry.at >= permissionLifetime || entry.allowed === undefined) {
+                            pending.set(item.group, item);
+                            continue;
+                        }
+                        decisions.set(item.group, entry.allowed);
+                    }
+                    if (!decisions.get(item.group)) continue;
+                }
+                items.push({ url, cat });
+                if (++count === limit) break;
+            }
+        }
+        render(items, pending.size > 0 || !ready);
+        if (!pending.size) return;
+        const queue = pending.values();
+        let changed = false;
+        async function checkNext() {
+            while (id === revision && user === auth.currentUser) {
+                const item = queue.next().value;
+                if (!item) break;
+                const result = await access(item, user).catch(() => null);
+                const allowed = result?.allowed === true;
+                decisions.set(item.group, allowed);
+                if (allowed) changed = true;
+            }
+        }
+        Promise.all(Array.from({ length: Math.min(4, pending.size) }, checkNext)).then(() => {
+            if (id === revision && user === auth.currentUser && (changed || !items.length)) select(sets, decisions);
+        });
+    }
+    window.addEventListener('media-account-change', () => {
+        failed.clear();
+        select(activeSets);
+    });
+    document.getElementById('flow-container').addEventListener('media-unavailable', event => {
+        const url = event.target.dataset.fullUrl;
+        if (url && !failed.has(url)) {
+            failed.add(url);
+            select(activeSets);
+        }
+    });
+    return select;
 }
 
 function promptUser(title, lines, confirmText, agreement = false) {
@@ -144,10 +217,11 @@ function release(img) {
     locked.delete(img);
     state.cancelLoad?.();
     delete img.dataset.paidView;
-    if (state.blob) {
-        if (img.getAttribute('srcset') === state.blob) img.removeAttribute('srcset');
-        URL.revokeObjectURL(state.blob);
+    if (img.srcset && (img.srcset === state.blob || img.srcset === state.preview)) {
+        if (media(img.getAttribute('src'))?.paid) img.srcset = pendingImage;
+        else img.removeAttribute('srcset');
     }
+    if (state.blob) URL.revokeObjectURL(state.blob);
 }
 
 // Deduplicate simultaneous requests only. Every new view is still checked
@@ -198,25 +272,101 @@ function displayPrivate(img, state, blob, current) {
     });
 }
 
-function displayLocked(img, state) {
-    // Modestly increase local contrast in the already blurred public 8x8
-    // sample. No additional image request, original pixels or persistent copy.
-    // Relative radii keep the same softness in thumbnails and the lightbox.
-    if (!document.getElementById('preview-contours')) {
-        document.body.insertAdjacentHTML('beforeend', `
-            <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
-                <defs>
-                    <filter id="preview-contours" primitiveUnits="objectBoundingBox"
-                            x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-                        <feGaussianBlur in="SourceGraphic" stdDeviation=".074" edgeMode="duplicate" result="soft"/>
-                        <feComposite in="soft" in2="SourceGraphic" operator="over" result="padded"/>
-                        <feComposite in="SourceGraphic" in2="padded" operator="arithmetic" k2="2.35" k3="-1.35"/>
-                    </filter>
-                </defs>
-            </svg>`);
+// The Worker returns only an 8x8 grid of public colours for locked files.
+// Rebuild a smooth field from those colours, never the source image or its
+// markup. A normalized kernel has no hard rectangular edges or contrast halos.
+const previewSide = 96;
+let previewWeights;
+function previewKernel(_, i) {
+    const center = (i + .5) * 8 / previewSide - .5;
+    const row = Array.from({ length: 8 }, (_, j) => Math.exp(-.5 * ((j - center) / .54) ** 2));
+    const total = row.reduce((sum, weight) => sum + weight, 0);
+    return row.map(weight => weight / total);
+}
+
+function smoothPreview(svg) {
+    const dimensions = /<svg [^>]*width="(\d+)" height="(\d+)"/.exec(svg);
+    const cells = [...svg.matchAll(/<rect x="[0-7]" y="[0-7]" [^>]*fill="#([a-f0-9]{6})"/gi)];
+    if (!dimensions || cells.length !== 64) throw Error();
+    const [, width, height] = dimensions;
+    if (!(width > 0 && width <= 640 && height > 0 && height <= 640)) throw Error();
+
+    const side = previewSide;
+    const weights = previewWeights ||= Array.from({ length: side }, previewKernel);
+    const colors = cells.map(cell => Number.parseInt(cell[1], 16));
+    const rows = new Float32Array(8 * side * 3);
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < side; x++) {
+            const offset = (y * side + x) * 3;
+            for (let s = 0; s < 8; s++) {
+                const c = colors[y * 8 + s], w = weights[x][s];
+                rows[offset] += (c >> 16) * w;
+                rows[offset + 1] += ((c >> 8) & 255) * w;
+                rows[offset + 2] += (c & 255) * w;
+            }
+        }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.createImageData(side, side);
+    for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+            const offset = (y * side + x) * 4;
+            for (let channel = 0; channel < 3; channel++) {
+                let value = 0;
+                for (let s = 0; s < 8; s++) value += rows[(s * side + x) * 3 + channel] * weights[y][s];
+                pixels.data[offset + channel] = value;
+            }
+            pixels.data[offset + 3] = 255;
+        }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    // Keep the original display dimensions so the lightbox doesn't shrink.
+    return 'data:image/svg+xml;base64,' + btoa(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
+        '<image width="100%" height="100%" preserveAspectRatio="none" href="' + canvas.toDataURL() + '"/></svg>');
+}
+
+// src remains the canonical handle used by editing, authorization and downloads.
+// Suppress a speculative SVG request while we decide which image to display.
+const pendingImage = 'data:image/svg+xml,%3Csvg%20xmlns="http://www.w3.org/2000/svg"%20width="0"%20height="0"/%3E';
+export function setPhotoSource(img, url) {
+    if (img.getAttribute('src') === url) return;
+    release(img);
+    if (media(url)?.paid) img.srcset = pendingImage;
+    else if (img.srcset === pendingImage) img.removeAttribute('srcset');
+    img.src = url;
+}
+
+// A card and its lightbox share the same anonymous sample. Reuse a few
+// recent ones while scrolling. No authorized images enter this map.
+const previews = new Map();
+async function displayLocked(img, state) {
+    if (img.closest('#flow-container') || img.hasAttribute('data-flow')) {
+        img.dispatchEvent(new Event('media-unavailable', { bubbles: true }));
+        return;
+    }
+    const url = api + state.path;
+    try {
+        const key = state.path.replace(/_thumb\.webp$/, '.webp');
+        if (!previews.has(key)) {
+            const response = await fetch(url, { credentials: 'omit', redirect: 'error' });
+            if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/svg+xml')) throw Error();
+            const svg = await response.text();
+            if (locked.get(img) !== state) return;
+            previews.set(key, smoothPreview(svg));
+            if (previews.size > 16) previews.delete(previews.keys().next().value);
+        }
+        state.preview = previews.get(key);
+        img.srcset = state.preview;
+    } catch {
+        if (locked.get(img) !== state) return;
+        // A changed preview format still has the Worker's built-in public blur.
+        img.removeAttribute('srcset');
     }
     function loaded() {
-        if (locked.get(img) !== state || img.currentSrc.startsWith('blob:')) return;
+        if (locked.get(img) !== state || img.currentSrc !== (state.preview || url) || !img.naturalWidth) return;
         state.cancelLoad?.();
         img.dataset.paidView = 'locked';
     }
@@ -225,7 +375,7 @@ function displayLocked(img, state) {
         state.cancelLoad = null;
     };
     img.addEventListener('load', loaded);
-    loaded();
+    if (img.complete) loaded();
 }
 
 async function reveal(img) {
@@ -272,9 +422,26 @@ async function reveal(img) {
     }
 }
 
+// Even when the first four photos are free, a buyer should not see a
+// purchase prompt for an owned set. Reuse the same per-account permission.
+const offers = new WeakMap();
+export function watchOffer(button, url) {
+    const item = media(url);
+    if (!item?.paid || item.group !== button.dataset.offerGroup) return;
+    offers.set(button, item);
+    visible.observe(button);
+}
+
 const visible = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) reveal(target);
+        if (offers.has(target)) {
+            if (!isIntersecting || !ready || suspended) continue;
+            visible.unobserve(target);
+            const user = auth.currentUser;
+            access(offers.get(target), user).then(({ allowed }) => {
+                if (user === auth.currentUser && target.isConnected) target.hidden = !!allowed;
+            }).catch(() => {});
+        } else if (isIntersecting) reveal(target);
         else release(target);
     }
 }, { rootMargin: '350px 140px' });
@@ -285,6 +452,7 @@ function track(img) {
     if (img.isConnected && item?.paid && locked.get(img)?.path === item.path) return;
     visible.unobserve(img);
     release(img);
+    if (!item?.paid && img.srcset === pendingImage) img.removeAttribute('srcset');
     if (item?.paid && img.isConnected) visible.observe(img);
 }
 
@@ -462,6 +630,7 @@ function clearPrivate() {
     dialog?.close();
     button.hidden = true;
     permissions.clear();
+    previews.clear();
     document.querySelectorAll('[data-offer-group]').forEach(node => { node.hidden = false; });
     for (const { controller } of inFlight.values()) controller.abort();
     inFlight.clear();
@@ -472,6 +641,10 @@ function resume() {
     clearPrivate();
     ready = true;
     if (suspended) return;
+    window.dispatchEvent(new Event('media-account-change'));
+    document.querySelectorAll('[data-offer-group]').forEach(node => {
+        if (offers.has(node)) visible.observe(node);
+    });
     document.querySelectorAll(paidSelector).forEach(track);
     refresh();
 }

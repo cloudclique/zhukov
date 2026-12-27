@@ -389,6 +389,7 @@ export async function deletePhotoshootSet(categoryId, { extraUrls = [], thumbUrl
         collect(data.images);
         collect(data.cover);
         collect(data.coverUrl);
+        collect(data.setCoverUrl);
         collect(data.coverPhoto);
     }
 
@@ -473,6 +474,7 @@ export async function deletePhotoshootSet(categoryId, { extraUrls = [], thumbUrl
         collectRemaining(d.images);
         collectRemaining(d.cover);
         collectRemaining(d.coverUrl);
+        collectRemaining(d.setCoverUrl);
         collectRemaining(d.coverPhoto);
     });
 
