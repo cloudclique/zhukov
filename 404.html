@@ -8,6 +8,8 @@
         // Single Page App Direct Link Handler for GitHub Pages
         (function() {
             var pathname = window.location.pathname;
+            var prefix = (pathname.match(/^\/(en|de|ru|ua|cn|jp|ko|vi|th|pt|es|fr|it)(?=\/|$)/) || [''])[0];
+            pathname = pathname.slice(prefix.length);
             var search = window.location.search;
             var hash = window.location.hash;
 
@@ -16,13 +18,13 @@
             if (moodboardMatch && moodboardMatch[1] && moodboardMatch[1] !== 'index.html') {
                 var boardId = moodboardMatch[1];
                 var newSearch = '?id=' + encodeURIComponent(boardId) + (search ? '&' + search.replace(/^\?/, '') : '');
-                window.location.replace('/moodboard/' + newSearch + hash);
+                window.location.replace(prefix + '/moodboard/' + newSearch + hash);
                 return;
             }
 
             // Route /mood-dash to /mood-dash/
             if (pathname.match(/^\/mood-dash\/?$/)) {
-                window.location.replace('/mood-dash/' + search + hash);
+                window.location.replace(prefix + '/mood-dash/' + search + hash);
                 return;
             }
 
@@ -30,13 +32,14 @@
             var promoMatch = pathname.match(/\/promotion\/([^/]+)\/?$/);
             if (promoMatch && promoMatch[1] && promoMatch[1] !== 'index.html' && promoMatch[1] !== 'promotion') {
                 var preset = promoMatch[1];
+                try { preset = decodeURIComponent(preset); } catch (_) {}
                 var newSearch = '?preset=' + encodeURIComponent(preset) + (search ? '&' + search.replace(/^\?/, '') : '');
-                window.location.replace('/promotion/' + newSearch + hash);
+                window.location.replace(prefix + '/promotion/' + newSearch + hash);
                 return;
             }
 
             // Route root path fallback
-            window.location.replace('/' + (search ? search : '') + hash);
+            window.location.replace(prefix + '/' + (search ? search : '') + hash);
         })();
     </script>
 </head>

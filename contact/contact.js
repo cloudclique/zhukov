@@ -12,12 +12,13 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
 // Calendar State
-const MONTH_NAMES = [
-    'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
-    'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
-];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const calendarLocale = window.zhLocale.tag;
+const weekdayFormatter = new Intl.DateTimeFormat(calendarLocale, { weekday: 'short' });
+const DAY_SHORT = DAY_NAMES.map((_, day) => weekdayFormatter.format(new Date(2023, 0, day + 1)).toLocaleUpperCase(calendarLocale));
+document.querySelectorAll('.cal-weekday-col, .cal-day-pill').forEach(button => {
+    button.textContent = DAY_SHORT[Number(button.dataset.day)];
+});
 const CAL_CACHE_KEY = 'zhukov_calendar_availability_v2';
 
 let displayedYear = new Date().getFullYear();
@@ -174,7 +175,9 @@ function renderCalendar() {
     if (!daysGrid || !monthHeading) return;
 
     // Update Month & Year heading (e.g. "OCTOBER 2026")
-    monthHeading.textContent = `${MONTH_NAMES[displayedMonth]} ${displayedYear}`;
+    monthHeading.textContent = new Date(displayedYear, displayedMonth, 1)
+        .toLocaleDateString(calendarLocale, { month: 'long', year: 'numeric', calendar: 'gregory' })
+        .toLocaleUpperCase(calendarLocale);
 
     // Clean grid
     daysGrid.innerHTML = '';
@@ -585,7 +588,8 @@ function handleVisitorClick(cell, dateKey) {
     // Format friendly date
     const [y, m, d] = dateKey.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
-    const formattedDate = dt.toLocaleDateString('en-US', {
+    const formattedDate = dt.toLocaleDateString(calendarLocale, {
+        calendar: 'gregory',
         weekday: 'long',
         year: 'numeric',
         month: 'long',

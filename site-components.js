@@ -1,3 +1,210 @@
+// The first URL segment selects the language. Stored preferences and browser
+// languages apply only to old links that have no language in their path.
+(() => {
+    const languages = {
+        en: ['en', 'English', 'Choose language'],
+        de: ['de', 'Deutsch', 'Sprache wählen'],
+        ru: ['ru', 'Русский', 'Выбрать язык'],
+        ua: ['uk', 'Українська', 'Вибрати мову'],
+        cn: ['zh-Hans', '简体中文', '选择语言'],
+        jp: ['ja', '日本語', '言語を選択'],
+        ko: ['ko', '한국어', '언어 선택'],
+        vi: ['vi', 'Tiếng Việt', 'Chọn ngôn ngữ'],
+        th: ['th', 'ไทย', 'เลือกภาษา'],
+        pt: ['pt', 'Português', 'Escolher idioma'],
+        es: ['es', 'Español', 'Elegir idioma'],
+        fr: ['fr', 'Français', 'Choisir la langue'],
+        it: ['it', 'Italiano', 'Scegli la lingua']
+    };
+    const storageKey = 'zhukov_language';
+    const prefix = /^\/(en|de|ru|ua|cn|jp|ko|vi|th|pt|es|fr|it)(?=\/|$)/;
+    const strip = path => path.replace(prefix, '') || '/';
+    const route = () => strip(location.pathname);
+    const explicit = location.pathname.match(prefix)?.[1];
+    function preferred() {
+        try {
+            const saved = localStorage.getItem(storageKey);
+            if (Object.hasOwn(languages, saved)) return saved;
+        } catch { /* Storage is optional. */ }
+        for (const tag of navigator.languages || [navigator.language]) {
+            const primary = tag.toLowerCase().split('-')[0];
+            const code = { uk: 'ua', zh: 'cn', ja: 'jp' }[primary] || primary;
+            if (Object.hasOwn(languages, code)) return code;
+        }
+        return 'en';
+    }
+    const code = explicit || preferred();
+    const [tag, , label] = languages[code];
+    const path = value => '/' + code + strip(value);
+    function currentUrl(next) {
+        return '/' + next + route().replace(/\/index\.html$/, '/') + location.search + location.hash;
+    }
+    if (!explicit && /^https?:$/.test(location.protocol)) {
+        // English source pages can adopt their canonical URL without another fetch.
+        if (code === 'en') history.replaceState(history.state, '', currentUrl(code));
+        else location.replace(currentUrl(code));
+    }
+    const messages = JSON.parse(document.getElementById('locale-messages')?.textContent || '{}');
+    const text = value => Object.hasOwn(messages, value) ? messages[value] : value;
+    const published = JSON.parse(document.getElementById('public-messages')?.textContent || '{}');
+    function copy(value) {
+        if (typeof value !== 'string' || code === 'en') return value;
+        return value.split('\n').map(line => {
+            const key = line.trim().replace(/\s+/g, ' ');
+            return Object.hasOwn(published, key) ? line.replace(line.trim(), () => published[key]) : line;
+        }).join('\n');
+    }
+    window.zhLocale = Object.freeze({ code, tag, route, path, text, copy });
+    document.documentElement.lang = tag;
+
+    function linkToPage(anchor) {
+        const raw = anchor.getAttribute('href');
+        if (!raw || raw.startsWith('#') || raw.startsWith('?') || anchor.hasAttribute('download')) return;
+        let url;
+        try { url = new URL(raw, document.baseURI); } catch { return; }
+        if (url.origin !== location.origin || prefix.test(url.pathname)) return;
+        if (!/^\/(?:$|index\.html$|(?:about|contact|photoshoots|moodboard|mood-dash|upload|promotion)(?:\/|$|\.html$))/.test(url.pathname)) return;
+        if (/\.[\w]+$/.test(url.pathname) && !url.pathname.endsWith('.html')) return;
+        anchor.setAttribute('href', path(url.pathname) + url.search + url.hash);
+    }
+
+    // Only translate known interface messages. Never rewrite user input or
+    // use translated strings as document IDs, filter values or saved content.
+    const skip = 'script,style,svg,code,pre,textarea,[contenteditable="true"],[translate="no"],#canvas-world,' +
+        '#active-board-title,#loader-board-title,.board-card-title,.board-card-desc,.editable,.gallery-title,.gallery-description,' +
+        '.gallery-meta,.flow-item-title,.category-title,.category-meta,.group-tag-name,.pub-quote-author,.pub-pricing-price,.pub-hero-word-text,.lightbox-set-name,#lightbox-set-name';
+    function translateNode(node) {
+        const value = node.data;
+        if (!value || !/[A-Za-z]/.test(value)) return;
+        const key = value.trim().replace(/\s+/g, ' ');
+        let result = text(key);
+        if (key === result && /\d/.test(key)) {
+            const count = key.match(/^(\d+) (items|collaborators?|Photographs|Selected|photos available)$/);
+            const viewSet = key.match(/^VIEW SET \((\d+) PHOTOS\)$/);
+            if (count) result = count[1] + ' ' + text(count[2]);
+            else if (viewSet) result = text('View Set') + ' (' + viewSet[1] + ')';
+            else if (key.startsWith('Preloading media (')) result = key.replace('Preloading media', text('Preloading media'));
+        }
+        if (result !== key && !node.parentElement?.closest(skip)) {
+            node.data = value.replace(value.trim(), () => result);
+        }
+    }
+    const attrs = ['title', 'aria-label', 'placeholder', 'alt'];
+    function attribute(el, name) {
+        if (name === 'href') {
+            if (el.localName === 'a' && !el.closest('[data-language-picker]')) linkToPage(el);
+            return;
+        }
+        if (code === 'en' || el.closest('[translate="no"],[contenteditable="true"],#canvas-world')) return;
+        const value = el.getAttribute(name);
+        if (!value) return;
+        const translated = text(value);
+        if (translated !== value) el.setAttribute(name, translated);
+    }
+    function visit(node) {
+        if (node.nodeType === 3) {
+            if (code !== 'en') translateNode(node);
+            return;
+        }
+        if (node.nodeType !== 1 || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+        if (node.localName === 'a') linkToPage(node);
+        if (code === 'en' && node.nodeType === 1) {
+            node.querySelectorAll('a[href]').forEach(linkToPage);
+            return;
+        }
+        if (code !== 'en') {
+            for (const name of attrs) attribute(node, name);
+        }
+        if (node.matches('script,style,svg,textarea,pre,code,[translate="no"],[contenteditable="true"],#canvas-world')) return;
+        for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+    }
+
+    function mountPicker() {
+        const root = document.createElement('div');
+        root.dataset.languagePicker = '';
+        root.setAttribute('translate', 'no');
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'language-trigger';
+        trigger.setAttribute('aria-label', label + ' · ' + languages[code][1]);
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-controls', 'site-languages');
+        trigger.title = label;
+        trigger.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.25" ry="9.5"/><path d="M2.5 12h19M4.6 6.5Q12 9 19.4 6.5M4.6 17.5Q12 15 19.4 17.5"/></svg>';
+        trigger.append(code.toUpperCase());
+        const panel = document.createElement('nav');
+        panel.id = 'site-languages';
+        panel.hidden = true;
+        panel.setAttribute('aria-label', label);
+        const heading = document.createElement('strong');
+        heading.textContent = label;
+        panel.append(heading);
+        for (const [key, [locale, name]] of Object.entries(languages)) {
+            const a = document.createElement('a');
+            a.lang = a.hreflang = locale;
+            a.textContent = name;
+            a.dataset.language = key;
+            if (key === code) a.setAttribute('aria-current', 'page');
+            a.addEventListener('click', event => {
+                if (key === code) { event.preventDefault(); close(true); }
+                try {
+                    const consent = JSON.parse(localStorage.getItem('zhukov_cookies_consent') || '{}');
+                    if (consent.preferences) localStorage.setItem(storageKey, key);
+                } catch { /* Direct links still work. */ }
+            });
+            panel.appendChild(a);
+        }
+        function close(restoreFocus) {
+            panel.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) trigger.focus({ preventScroll: true });
+        }
+        trigger.addEventListener('click', () => {
+            if (!panel.hidden) return close(false);
+            for (const a of panel.querySelectorAll('a')) a.href = currentUrl(a.dataset.language);
+            panel.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+            panel.querySelector('[aria-current]').focus({ preventScroll: true });
+        });
+        document.addEventListener('pointerdown', e => {
+            if (!panel.hidden && !root.contains(e.target)) close(false);
+        }, { passive: true });
+        root.addEventListener('focusout', e => {
+            if (e.relatedTarget && !root.contains(e.relatedTarget)) close(false);
+        });
+        root.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Escape') close(true);
+            if (panel.hidden || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+            e.preventDefault();
+            const links = Array.from(panel.querySelectorAll('a'));
+            const next = links.indexOf(document.activeElement) + (['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1);
+            links[e.key === 'Home' ? 0 : e.key === 'End' ? links.length - 1 : (next + links.length) % links.length].focus();
+        });
+        root.append(trigger, panel);
+        document.body.appendChild(root);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        visit(document.body);
+        mountPicker();
+        // Changes to transforms, drawing coordinates and styles are intentionally
+        // excluded from this observer, especially on the moodboard canvas.
+        const observer = new MutationObserver(records => {
+            for (const change of records) {
+                if (change.target.nodeType === 1 && change.target.closest('#canvas-world,[data-language-picker]')) continue;
+                if (change.type === 'attributes') attribute(change.target, change.attributeName);
+                else for (const node of change.addedNodes) visit(node);
+            }
+        });
+        observer.observe(document.body, {
+            subtree: true, childList: true, attributes: true,
+            attributeFilter: code === 'en' ? ['href'] : ['href', ...attrs]
+        });
+    });
+})();
+
+
 // =========================================================================
 // ZHUKOV Studio — Universal Modular Header & Footer Component Loader
 // Loads /header.html and /footer.html into placeholder slots with 0ms cache
@@ -269,7 +476,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     // Determine current nav identifier
     function getCurrentNavId() {
-        const path = window.location.pathname.toLowerCase();
+        const path = window.zhLocale.route().toLowerCase();
         if (path.includes('/photoshoots/archived')) return 'archived';
         if (path.includes('/photoshoots/')) return 'photoshoots';
         if (path.includes('/moodboard/')) return 'moodboard';
@@ -296,7 +503,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
         // Set Top Bar text for current page
         if (topBarCenter) {
-            const path = window.location.pathname;
+            const path = window.zhLocale.route();
             const title = PAGE_TITLES[path] || PAGE_TITLES['/' + path.replace(/^\//, '')] || 'HIGH FASHION & EDITORIAL PHOTOGRAPHY';
             topBarCenter.textContent = title;
         }
@@ -856,7 +1063,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 </footer>`;
 
     function getPreparedHeaderHtml(template) {
-        const path = window.location.pathname;
+        const path = window.zhLocale.route();
         const title = PAGE_TITLES[path] || PAGE_TITLES['/' + path.replace(/^\//, '')] || 'HIGH FASHION & EDITORIAL PHOTOGRAPHY';
         const activeNav = getCurrentNavId();
 
@@ -882,7 +1089,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         );
 
         // If on moodboard or mood-dash, strip banner from string
-        if (window.location.pathname.toLowerCase().includes('/moodboard') || window.location.pathname.toLowerCase().includes('/mood-dash')) {
+        if (window.zhLocale.route().toLowerCase().includes('/moodboard') || window.zhLocale.route().toLowerCase().includes('/mood-dash')) {
             html = html.replace(/<div class="site-banner-container"[\s\S]*?<\/div>/gi, '');
         }
 
@@ -893,8 +1100,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     let footerMounted = false;
 
     function ensureSiteBannerContainer() {
-        const isExcludedPage = window.location.pathname.toLowerCase().includes('/moodboard') ||
-            window.location.pathname.toLowerCase().includes('/mood-dash');
+        const isExcludedPage = window.zhLocale.route().toLowerCase().includes('/moodboard') ||
+            window.zhLocale.route().toLowerCase().includes('/mood-dash');
         if (isExcludedPage) {
             document.querySelectorAll('.site-banner-container').forEach(el => el.remove());
             return null;
@@ -929,7 +1136,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     }
 
     function relocateBannerToPageFlow() {
-        const isMoodboard = window.location.pathname.toLowerCase().includes('/moodboard') || window.location.pathname.toLowerCase().includes('/mood-dash');
+        const isMoodboard = window.zhLocale.route().toLowerCase().includes('/moodboard') || window.zhLocale.route().toLowerCase().includes('/mood-dash');
         if (isMoodboard) {
             document.querySelectorAll('.site-banner-container').forEach(el => el.remove());
             return;
@@ -1137,6 +1344,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             // Remove non-essential UI preferences from localStorage when consent is revoked
             try {
                 localStorage.removeItem('zhukov_gallery_ratio_mode');
+                localStorage.removeItem('zhukov_language');
             } catch (e) { }
         }
 
@@ -1507,7 +1715,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             return true;
         }
 
-        const path = window.location.pathname.toLowerCase();
+        const path = window.zhLocale.route().toLowerCase();
         const searchParams = new URLSearchParams(window.location.search);
         const targetPages = Array.isArray(banner.targetPages) ? banner.targetPages : [];
 
@@ -1561,8 +1769,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     let lastBannerRenderSignature = '';
     function updateBannerSlots(forceRebuild = false) {
         // Exclude banner completely on moodboard & mood-dash pages
-        const isExcludedPage = window.location.pathname.toLowerCase().includes('/moodboard') ||
-            window.location.pathname.toLowerCase().includes('/mood-dash');
+        const isExcludedPage = window.zhLocale.route().toLowerCase().includes('/moodboard') ||
+            window.zhLocale.route().toLowerCase().includes('/mood-dash');
 
         if (isExcludedPage) {
             document.querySelectorAll('.site-banner-container').forEach(container => {
@@ -1741,7 +1949,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     // Stale-while-revalidate background sync with Firestore cloud settings (deduplicated & session-throttled)
     let isSyncingBanners = false;
     async function syncCloudBanners(force = false) {
-        if (/^\/(moodboard|mood-dash)(?:\/|\.|$)/i.test(location.pathname)) return;
+        if (/^\/(moodboard|mood-dash)(?:\/|\.|$)/i.test(window.zhLocale.route())) return;
         if (isSyncingBanners) return;
         if (!force) {
             try {

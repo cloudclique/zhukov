@@ -1659,7 +1659,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.documentElement.style.transition = 'transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease';
                 document.documentElement.style.transform = 'translateY(-40px)';
                 document.documentElement.style.opacity = '0';
-                setTimeout(() => { window.location.href = '/photoshoots/'; }, 360);
+                setTimeout(() => { window.location.href = window.zhLocale.path('/photoshoots/'); }, 360);
             }, 80);
         };
         requestAnimationFrame(snap);

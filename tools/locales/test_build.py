@@ -1,0 +1,65 @@
+"""Regression checks run before a Pages deployment. No live database writes."""
+import json
+import re
+import unittest
+
+from build import OUT, PAGES, LOCALES, Page, JS_TEXT, compact, read
+from content import collect
+
+
+class BuildTests(unittest.TestCase):
+    def test_routes(self):
+        for code, tag in LOCALES.items():
+            for name in PAGES:
+                with self.subTest(language=code, page=name):
+                    page = (OUT / code / name).read_text('utf8')
+                    self.assertIn(f'<html lang="{tag}">', page)
+                    if name == 'mood-dash.html':
+                        self.assertIn(f'url=/{code}/mood-dash/', page)
+                        continue
+                    self.assertEqual(page.count('rel="alternate" hreflang='), len(LOCALES))
+                    self.assertIn('src="/site-components.js', page)
+                    self.assertIn('href="/language.css', page)
+                    for payload in re.findall(r'<script id="[\w-]+" type="application/json">(.*?)</script>', page, re.S):
+                        self.assertIsInstance(json.loads(payload), dict)
+                    scripts = r'<script(?![^>]*type="application/json")[^>]*>.*?</script>'
+                    self.assertEqual(re.findall(scripts, page, re.S), re.findall(scripts, read(name), re.S))
+                    for src in re.findall(r'<(?:script|link)\b[^>]*?(?:href|src)="(/[^"?]+[.](?:js|css))', page):
+                        self.assertTrue((OUT / src[1:]).is_file(), src)
+        for private in ('.github', '.git', '.locale-work', 'tools', 'studio.things'):
+            self.assertFalse((OUT / private).exists())
+
+    def test_copy_edits(self):
+        template = ('<html lang="en"><a href="/about/">Book &amp; visit</a>'
+                    '<div translate="no"><div>Model</div></div><script>foo("Code")</script>'
+                    '<input placeholder="New label"></html>')
+        page = Page(template)
+        self.assertEqual(page.keys, {'New label', 'Book & visit'})
+        result = page.localized('de', {'Book & visit': 'Buchen & besuchen', 'New label': '"Neu"'})
+        self.assertIn('<a href="/de/about/">Buchen &amp; besuchen</a>', result)
+        self.assertIn('placeholder="&quot;Neu&quot;"', result)
+        self.assertIn('New promotion', Page(template.replace('New label', 'New promotion')).keys)
+        self.assertEqual(JS_TEXT.findall("label.textContent = 'New offer'; doc.title = userInput;"), [("'", 'New offer')])
+        self.assertNotIn('<', compact({'label': '</script><img src=x>'}))
+
+    def test_public_fields(self):
+        def promotion(line, **flags):
+            blocks = [{'type': 'hero', 'titleWords': [{'text': 'New'}, {'text': 'offer'}],
+                       'text': line, 'price': 'EUR 250', 'author': 'Presenter', 'buttons': [{'label': 'Book now'}]},
+                      {'features': '✓ Free prints', 'items': [{'q': 'What time?', 'a': 'At sunset'}]}]
+            return dict(slug='fixture', pageData=[{'columns': [{'blocks': blocks}]}], **flags)
+        public = collect([promotion('Summer dates'), promotion('Private event', private=True),
+                          promotion('Draft', draft=True), promotion('Hidden', published=False)],
+                         [{'description': 'On location\nModel: Ada\n@artist\nhttps://example.com',
+                           'modelName': 'Anna', 'theme': 'Summer light', 'categoryName': 'Private name'},
+                          {'theme': 'Old gallery', 'archived': True}])
+        self.assertEqual(set(public['promotions']), {'New offer', 'Summer dates', 'Book now',
+                                                     'Free prints', 'What time?', 'At sunset'})
+        self.assertEqual(public['galleries'], ['On location', 'Summer light'])
+        changed = collect([promotion('Winter dates')], [])
+        self.assertIn('Winter dates', changed['promotions'])
+        self.assertNotIn('Summer dates', changed['promotions'])
+
+
+if __name__ == '__main__':
+    unittest.main()

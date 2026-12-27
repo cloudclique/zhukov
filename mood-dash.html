@@ -5,7 +5,7 @@
     <meta http-equiv="refresh" content="0; url=/mood-dash/">
     <title>Redirecting to Moodboard Dashboard...</title>
     <script>
-        window.location.replace('/mood-dash/' + window.location.search + window.location.hash);
+        window.location.replace(window.location.pathname.replace(/\.html$/, '/') + window.location.search + window.location.hash);
     </script>
 </head>
 <body>

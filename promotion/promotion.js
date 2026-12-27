@@ -689,7 +689,10 @@ function loadPageData() {
 
             // Reflect /promotion/<slug> cleanly in browser URL
             if (window.history && window.history.replaceState) {
-                const targetPath = '/promotion/' + encodeURIComponent(found.slug);
+                const extra = new URLSearchParams(window.location.search);
+                extra.delete('preset');
+                const targetPath = window.zhLocale.path('/promotion/') + encodeURIComponent(found.slug) +
+                    (extra.size ? '?' + extra : '') + window.location.hash;
                 if (!window.location.pathname.includes('/promotion/' + found.slug)) {
                     try { window.history.replaceState(null, '', targetPath); } catch (_) {}
                 }
@@ -1069,7 +1072,49 @@ window.updateHeroWordText = function (blockId, wordIdx, newText) {
     }
 };
 
+// Work on a display copy only. Editing, history and Firestore keep the English source.
+function localizedBlock(block) {
+    const { copy } = window.zhLocale;
+    const result = { ...block };
+    for (const key of ['tag', 'text', 'title', 'subtitle', 'subdeck', 'badge', 'badgeText', 'extraNote',
+        'label', 'caption', 'kicker', 'period', 'desc', 'note', 'buttonLabel', 'secButtonLabel']) {
+        if (typeof block[key] === 'string') result[key] = copy(block[key]);
+    }
+    if (Array.isArray(block.buttons)) {
+        result.buttons = block.buttons.map(btn => ({ ...btn, label: copy(btn.label) }));
+    }
+    if (Array.isArray(block.items)) {
+        result.items = block.items.map(item => {
+            const translated = { ...item };
+            for (const key of ['title', 'desc', 'q', 'a', 'question', 'answer']) {
+                if (typeof item[key] === 'string') translated[key] = copy(item[key]);
+            }
+            return translated;
+        });
+    }
+    if (block.features) {
+        const lines = Array.isArray(block.features) ? block.features : block.features.split('\n');
+        result.features = lines.map(line => copy(line.trim().replace(/^✓\s*/, '')));
+    }
+    if (block.type === 'hero') {
+        const words = getHeroTitleWords(block);
+        const title = words.map(w => w.text).join(' ');
+        const translated = copy(title);
+        if (translated !== title) {
+            // Translate the sentence together. Distribute its words over the original styles.
+            const tokens = translated.split(/\s+/);
+            result.titleWords = tokens.map((text, i) => {
+                const slot = Math.floor(i * words.length / tokens.length);
+                return { text, style: words[slot].style, newRow: i > 0 && words[slot].newRow &&
+                    Math.floor((i - 1) * words.length / tokens.length) !== slot };
+            });
+        }
+    }
+    return result;
+}
+
 function renderBlock(block, colId, blockIndex, isEditActive) {
+    if (!isEditActive && window.zhLocale.code !== 'en') block = localizedBlock(block);
     let contentHtml = '';
     const alignClass = `align-${block.align || 'left'}`;
 
@@ -3726,7 +3771,7 @@ window.updatePresetUrlPreview = function () {
     const prefixEl = document.getElementById('preset-url-prefix');
 
     if (prefixEl) {
-        prefixEl.textContent = window.location.origin + '/promotion/';
+        prefixEl.textContent = window.location.origin + window.zhLocale.path('/promotion/');
     }
 
     if (slugEl) {
@@ -3782,11 +3827,11 @@ window.createNewPresetFromCanvas = async function () {
     savedPresets.unshift(newPreset);
     currentActivePreset = newPreset;
 
-    const fullUrl = window.location.origin + '/promotion/' + encodeURIComponent(finalSlug);
+    const fullUrl = window.location.origin + window.zhLocale.path('/promotion/') + encodeURIComponent(finalSlug);
     try { navigator.clipboard.writeText(fullUrl); } catch (_) {}
 
     if (window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', '/promotion/' + encodeURIComponent(finalSlug));
+        window.history.replaceState(null, '', window.zhLocale.path('/promotion/') + encodeURIComponent(finalSlug));
     }
 
     closeAllModals();
@@ -3861,11 +3906,11 @@ window.updateSelectedOrActivePreset = async function () {
 
     currentActivePreset = targetPreset;
 
-    const fullUrl = window.location.origin + '/promotion/' + encodeURIComponent(targetPreset.slug);
+    const fullUrl = window.location.origin + window.zhLocale.path('/promotion/') + encodeURIComponent(targetPreset.slug);
     try { navigator.clipboard.writeText(fullUrl); } catch (_) {}
 
     if (window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', '/promotion/' + encodeURIComponent(targetPreset.slug));
+        window.history.replaceState(null, '', window.zhLocale.path('/promotion/') + encodeURIComponent(targetPreset.slug));
     }
 
     closeAllModals();
@@ -3903,7 +3948,7 @@ window.loadPresetIntoBuilder = async function (presetId) {
     requestedPresetMissing = null;
 
     if (window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', '/promotion/' + encodeURIComponent(preset.slug));
+        window.history.replaceState(null, '', window.zhLocale.path('/promotion/') + encodeURIComponent(preset.slug));
     }
 
     savePageData(false);
@@ -3914,7 +3959,7 @@ window.loadPresetIntoBuilder = async function (presetId) {
 };
 
 window.copyPresetPublicUrl = function (slug) {
-    const url = window.location.origin + '/promotion/' + encodeURIComponent(slug);
+    const url = window.location.origin + window.zhLocale.path('/promotion/') + encodeURIComponent(slug);
     if (navigator.clipboard) {
         navigator.clipboard.writeText(url);
     }
@@ -4057,7 +4102,7 @@ function renderCustomPresetsList() {
 
                 <div class="preset-card-meta">
                     <span>${totalRows} row${totalRows === 1 ? '' : 's'} • ${totalBlocks} element${totalBlocks === 1 ? '' : 's'}</span>
-                    <span> • Updated ${new Date(p.updatedAt || Date.now()).toLocaleDateString()}</span>
+                    <span> • Updated ${new Date(p.updatedAt || Date.now()).toLocaleDateString(window.zhLocale.tag)}</span>
                 </div>
 
                 <div class="preset-card-actions">

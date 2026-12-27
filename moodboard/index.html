@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ZHUKOV — Moodboard Studio</title>
     <link rel="stylesheet" href="/styles.css?v=74">
-    <link rel="stylesheet" href="moodboard.css?v=61">
+    <link rel="stylesheet" href="/moodboard/moodboard.css?v=61">
     <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
@@ -16,9 +16,10 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;600;700&display=swap"
         rel="stylesheet">
-    <link rel="modulepreload" href="moodboard.js?v=2.4">
+    <link rel="modulepreload" href="/moodboard/moodboard.js?v=2.5">
     <link rel="modulepreload" href="/firebase-config.js">
-    <script src="/site-components.js?v=47"></script>
+    <link rel="stylesheet" href="/language.css?v=1">
+    <script src="/site-components.js?v=48"></script>
     <script>
         // Immediately activate loader if opening board directly via ?id= or ?board=
         const urlParams = new URLSearchParams(window.location.search);
@@ -27,7 +28,7 @@
             document.documentElement.classList.add('moodboard-loading-direct');
         } else {
             // Redirect to dashboard if no board specified
-            window.location.replace('/mood-dash/');
+            window.location.replace(window.zhLocale.path('/mood-dash/'));
         }
     </script>
 </head>
@@ -478,6 +479,6 @@
     </div>
 
     <!-- Main Moodboard Studio Script -->
-    <script type="module" src="moodboard.js?v=2.4"></script>
+    <script type="module" src="/moodboard/moodboard.js?v=2.5"></script>
 </body>
 </html>

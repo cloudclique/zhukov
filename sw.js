@@ -3,7 +3,7 @@
 const CACHE_NAME_STATIC = 'zhukov-static-v97';
 const CACHE_NAME_IMAGES = 'zhukov-images-v1';
 const CORE_ASSETS = [
-    '/', '/styles.css?v=74', '/site-components.js?v=47', '/script.js?v=75',
+    '/', '/styles.css?v=74', '/language.css?v=1', '/site-components.js?v=48', '/script.js?v=76',
     '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
@@ -12,20 +12,20 @@ const PHOTO_ASSETS = [
     '/photoshoots/delete-set-helper.js', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
-    '/photoshoots/': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/script.js?v=59', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=46', ...PHOTO_ASSETS],
-    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/archived.js?v=57', ...PHOTO_ASSETS],
+    '/photoshoots/': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/script.js?v=60', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/gallery.js?v=47', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=53', '/photoshoots/archived.js?v=58', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=74', '/about/about.js?v=75',
         '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',
         '/_images/location_waterfall.jpg', '/_images/location_interior.jpg', '/_images/location_studio.jpg',
         '/_images/moodboard_preview.jpg', '/_images/editing_preview.jpg'
     ],
-    '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=46'],
-    '/promotion/': ['/promotion/promotion.css?v=3.0', '/promotion/promotion.js?v=3.1'],
+    '/contact/': ['/contact/contact.css?v=63', '/contact/contact.js?v=47'],
+    '/promotion/': ['/promotion/promotion.css?v=3.0', '/promotion/promotion.js?v=3.2'],
     '/upload/': ['/upload/upload.css?v=26', '/upload/upload.js?v=28', '/cloudflare-storage.js'],
-    '/moodboard/': ['/moodboard/moodboard.css?v=61', '/moodboard/moodboard.js?v=2.4', '/cloudflare-storage.js'],
-    '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=3']
+    '/moodboard/': ['/moodboard/moodboard.css?v=61', '/moodboard/moodboard.js?v=2.5', '/cloudflare-storage.js'],
+    '/mood-dash/': ['/mood-dash/mood-dash.css?v=2', '/mood-dash/mood-dash.js?v=4']
 };
 
 const pagePath = url => url.pathname.replace(/\/index\.html$/, '/');
@@ -65,11 +65,13 @@ self.addEventListener('activate', event => {
 let warming;
 self.addEventListener('message', event => {
     if (event.data?.type !== 'warm-pages' || !event.source?.url) return;
-    const path = pagePath(new URL(event.source.url));
-    const current = PAGE_ASSETS[path] ? [path, ...PAGE_ASSETS[path]] : [];
+    const requested = pagePath(new URL(event.source.url));
+    const locale = requested.match(/^\/(en|de|ru|ua|cn|jp|ko|vi|th|pt|es|fr|it)(?=\/|$)/)?.[0] || '';
+    const path = requested.slice(locale.length) || '/';
+    const current = PAGE_ASSETS[path] ? [requested, ...PAGE_ASSETS[path]] : [];
     const paths = [...current, '/header.html', '/footer.html'];
     if (!event.data.constrained) {
-        for (const [page, files] of Object.entries(PAGE_ASSETS)) paths.push(page, ...files);
+        for (const [page, files] of Object.entries(PAGE_ASSETS)) paths.push(locale + page, ...files);
     }
     warming = (warming || Promise.resolve()).catch(() => {}).then(() => warm(paths));
     event.waitUntil(warming);
@@ -100,7 +102,8 @@ async function fetchPage(event, url) {
         return response;
     } catch {
         const cache = await caches.open(CACHE_NAME_STATIC);
-        return (await cache.match(key)) || (await cache.match('/')) || Response.error();
+        const home = key.match(/^\/[a-z]{2}\//)?.[0] || '/';
+        return (await cache.match(key)) || (await cache.match(home)) || (await cache.match('/')) || Response.error();
     }
 }
 

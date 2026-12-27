@@ -1640,7 +1640,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Update URL with query param ?id= to support all hosting environments
         const newUrl = boardId.startsWith('local_') ? '/moodboard/' : `/moodboard/?id=${boardId}`;
-        history.pushState({ boardId }, '', newUrl);
+        const boardUrl = new URL(window.zhLocale.path(newUrl), location.origin);
+        if (getBoardIdFromUrl() === boardId) {
+            for (const [k, v] of new URLSearchParams(location.search)) {
+                if (k !== 'id' && k !== 'board') boardUrl.searchParams.append(k, v);
+            }
+            boardUrl.hash = location.hash;
+        }
+        history.pushState({ boardId }, '', boardUrl);
 
         // Listen for Realtime updates from Firestore
         if (unsubscribeBoardSnapshot) unsubscribeBoardSnapshot();
@@ -1722,7 +1729,7 @@ document.addEventListener('DOMContentLoaded', () => {
             unsubscribeBoardSnapshot = null;
         }
         activeBoardCanEdit = false;
-        window.location.href = '/mood-dash/';
+        window.location.href = window.zhLocale.path('/mood-dash/');
     };
 
     btnBackToDashboard.addEventListener('click', exitBoardToDashboard);
@@ -4728,8 +4735,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const shareUrl = activeBoardId && !activeBoardId.startsWith('local_')
-                ? `${window.location.origin}/moodboard/?id=${activeBoardId}`
-                : `${window.location.origin}/moodboard/`;
+                ? `${window.location.origin}${window.zhLocale.path('/moodboard/')}?id=${activeBoardId}`
+                : `${window.location.origin}${window.zhLocale.path('/moodboard/')}`;
             if (inputShareUrl) inputShareUrl.value = shareUrl;
             if (shareLinkBox) shareLinkBox.style.display = activeBoardData.viewViaUrl ? 'block' : 'none';
 

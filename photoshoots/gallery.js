@@ -265,7 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const currentReqId = ++loadGalleryReqId;
         loadFailed = false;
-        const cacheKey = `gallery_${categoryId}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
+        const cacheKey = `gallery_${categoryId}_${window.zhLocale.code}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
         // Helper to escape HTML
         const escapeHtml = (str) => {
@@ -277,7 +277,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const formatDescription = (rawText) => {
             if (!rawText) return '';
             const urlRegex = /(https?:\/\/[^\s<]+[^<.,:;"')\]\s])/g;
-            const parts = rawText.split(urlRegex);
+            const parts = (isAdmin ? rawText : window.zhLocale.copy(rawText)).split(urlRegex);
             return parts.map(part => {
                 if (part.match(urlRegex)) {
                     try {
@@ -451,7 +451,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const modelName = data.modelName || 'Unknown';
                     currentModelName = modelName;
                     const theme = data.theme || 'None';
-                    const dateStr = data.date ? new Date(data.date).toLocaleDateString() : 'No Date';
+                    const dateStr = data.date ? new Date(data.date).toLocaleDateString(window.zhLocale.tag) : 'No Date';
 
                     const validSetModel = (modelName && modelName.toLowerCase() !== 'unknown' && modelName.toLowerCase() !== 'mixed' && modelName !== '/') ? modelName.trim() : '';
                     if (validSetModel && data.urls && Array.isArray(data.urls)) {
@@ -487,7 +487,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <span class="editable" data-field="date" title="Double click to edit date">${escapeHtml(dateStr)}</span>
                         `;
                     } else {
-                        metaInfo = `${escapeHtml(modelName)} | ${escapeHtml(theme)} | ${escapeHtml(dateStr)}`;
+                        metaInfo = `${escapeHtml(modelName)} | ${escapeHtml(window.zhLocale.copy(theme))} | ${escapeHtml(dateStr)}`;
                     }
 
                     if (data.urls && Array.isArray(data.urls)) {
@@ -1263,7 +1263,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         categoryName,
                         modelName: currentModelName
                     });
-                    window.location.href = '/photoshoots/'; // Redirect back
+                    window.location.href = window.zhLocale.path('/photoshoots/'); // Redirect back
                 } catch (error) {
                     console.error("Error deleting photo set:", error);
                     alert("Error deleting photo set: " + (error.message || error));
@@ -1285,7 +1285,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     invalidateCache('gallery');
                     invalidateCache('archived');
                     await setDoc(doc(db, 'photo_sets', categoryId), { archived: true }, { merge: true });
-                    window.location.href = '/photoshoots/';
+                    window.location.href = window.zhLocale.path('/photoshoots/');
                 } catch (error) {
                     console.error("Error archiving photo set:", error);
                     alert("Error archiving photo set: " + (error.message || error));
@@ -1310,7 +1310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         archived: false,
                         archivedUrls: []
                     }, { merge: true });
-                    window.location.href = fromArchived ? '/photoshoots/archived.html' : '/photoshoots/';
+                    window.location.href = window.zhLocale.path(fromArchived ? '/photoshoots/archived.html' : '/photoshoots/');
                 } catch (error) {
                     console.error("Error unarchiving photo set:", error);
                     alert("Error unarchiving photo set: " + (error.message || error));

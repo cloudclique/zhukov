@@ -119,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Click to open moodboard on the moodboard workspace page
             card.addEventListener('click', (e) => {
                 if (e.target.closest('.delete-board-btn')) return;
-                window.location.href = `/moodboard/?id=${encodeURIComponent(board.id)}`;
+                window.location.href = window.zhLocale.path(`/moodboard/?id=${encodeURIComponent(board.id)}`);
             });
 
             // Admin delete handler
@@ -253,7 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 closeModal(modalCreateBoard);
                 showToast('Moodboard created!');
                 // Open new moodboard directly on the moodboard workspace page
-                window.location.href = `/moodboard/?id=${encodeURIComponent(newDocRef.id)}`;
+                window.location.href = window.zhLocale.path(`/moodboard/?id=${encodeURIComponent(newDocRef.id)}`);
             } catch (err) {
                 console.error("Error creating moodboard:", err);
                 showToast('Error creating moodboard.');

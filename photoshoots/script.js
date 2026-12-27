@@ -1342,8 +1342,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const meta = document.createElement('div');
         meta.className = 'category-meta';
-        const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString() : '';
-        meta.innerText = `${cat.modelName} | ${cat.theme} ${displayDate ? '| ' + displayDate : ''}`;
+        const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
+        meta.innerText = `${cat.modelName} | ${window.zhLocale.copy(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
 
         infoDiv.appendChild(title);
         infoDiv.appendChild(meta);
@@ -1626,8 +1626,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 1. Reconcile header meta
         const meta = rowDiv.querySelector('.category-meta');
         if (meta) {
-            const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString() : '';
-            meta.innerText = `${cat.modelName} | ${cat.theme} ${displayDate ? '| ' + displayDate : ''}`;
+            const displayDate = cat.date !== '1970-01-01T00:00:00.000Z' ? new Date(cat.date).toLocaleDateString(window.zhLocale.tag) : '';
+            meta.innerText = `${cat.modelName} | ${window.zhLocale.copy(cat.theme)} ${displayDate ? '| ' + displayDate : ''}`;
         }
 
         // 2. Reconcile View Set button count & link
