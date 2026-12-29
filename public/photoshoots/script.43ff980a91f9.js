@@ -1,17 +1,16 @@
 import { createFlowSelection, setPhotoSource } from "/media-access.4b040a753584.js?v=5";
 import { setCards } from "/photoshoots/set-cards.ed8dafd772fc.js?v=1";
 import { freeFirst } from "../collection-shop.js?v=3";
-import { galleryDocuments, readOrder, positions } from "../gallery-data.js?v=1";
+import { galleryDocuments, readOrder, positions } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { doc, getDoc, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
-import { setupCollection } from "/photoshoots/collection.a82c11ab6c6e.js?v=5";
+import { setupCollection } from "/photoshoots/collection.477fc7f07fda.js?v=5";
 import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
-import { deleteFromCloudflare } from "../cloudflare-storage.js";
-import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
+import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes } from "/photoshoots/delete-set-helper.c7515e1c7e1d.js?v=3";
 
 // --- CONFIGURATION ---
 // Change this number to control how many images per photoshoot set are shown in Flow Mode:
@@ -99,6 +98,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (auth.currentUser !== user) return;
         if (newIsAdmin) {
+            retryPendingDeletes();
             localStorage.setItem('zhukov_is_admin', 'true');
         } else {
             localStorage.removeItem('zhukov_is_admin');
@@ -627,120 +627,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const deletePhoto = async (categoryId, photoUrl) => {
         const confirmed = await showConfirmModal({
             title: "Delete Photo",
-            message: "Are you sure you want to delete this photo?",
+            message: "Delete this photo permanently? Deleting the last photo also removes the empty set and its cover.",
             confirmText: "Delete Photo",
             confirmVariant: "red"
         });
         if (!confirmed) return;
 
         try {
-            invalidateCache('photoshoots');
-            invalidateCache('gallery');
-            const cfUrlsToDelete = [photoUrl];
-            const candidateModels = [];
-            const candidateThemes = [];
-            const deletedDocIds = [];
-            const excludedUrls = [photoUrl];
-
-            if (photoModelMap.has(photoUrl)) {
-                candidateModels.push(photoModelMap.get(photoUrl));
-            }
-
-            if (categoryId === 'single-shots') {
-                const q = query(collection(db, 'single_shots'), where('url', '==', photoUrl));
-                const snap = await getDocs(q);
-                for (const d of snap.docs) {
-                    const data = d.data() || {};
-                    if (data.thumbUrl) {
-                        cfUrlsToDelete.push(data.thumbUrl);
-                        excludedUrls.push(data.thumbUrl);
-                    }
-                    if (data.modelName) candidateModels.push(data.modelName);
-                    if (data.theme) candidateThemes.push(data.theme);
-                    deletedDocIds.push(d.id);
-                    await deleteDoc(doc(db, 'single_shots', d.id));
-                }
-                const qThumb = query(collection(db, 'single_shots'), where('thumbUrl', '==', photoUrl));
-                const snapThumb = await getDocs(qThumb);
-                for (const d of snapThumb.docs) {
-                    const data = d.data() || {};
-                    if (data.url) {
-                        cfUrlsToDelete.push(data.url);
-                        excludedUrls.push(data.url);
-                    }
-                    if (data.modelName) candidateModels.push(data.modelName);
-                    if (data.theme) candidateThemes.push(data.theme);
-                    deletedDocIds.push(d.id);
-                    await deleteDoc(doc(db, 'single_shots', d.id));
-                }
-                try {
-                    const orderRef = doc(db, 'settings', 'single_shots_order');
-                    await updateDoc(orderRef, { order: arrayRemove(photoUrl) });
-                } catch (_) { }
-            } else {
-                const setRef = doc(db, 'photo_sets', categoryId);
-                const setSnap = await getDoc(setRef);
-                if (setSnap.exists()) {
-                    const data = setSnap.data() || {};
-                    if (data.modelName) candidateModels.push(data.modelName);
-                    if (data.theme) candidateThemes.push(data.theme);
-                    const thumbUrls = { ...(data.thumbUrls || {}) };
-                    const aspectRatios = { ...(data.aspectRatios || {}) };
-                    if (thumbUrls[photoUrl]) {
-                        cfUrlsToDelete.push(thumbUrls[photoUrl]);
-                        excludedUrls.push(thumbUrls[photoUrl]);
-                        delete thumbUrls[photoUrl];
-                    }
-                    if (photoThumbMap.has(photoUrl)) {
-                        const thumb = photoThumbMap.get(photoUrl);
-                        cfUrlsToDelete.push(thumb);
-                        excludedUrls.push(thumb);
-                    }
-                    for (const [full, thumb] of Object.entries(thumbUrls)) {
-                        if (thumb === photoUrl) {
-                            cfUrlsToDelete.push(full);
-                            excludedUrls.push(full);
-                            delete thumbUrls[full];
-                            delete aspectRatios[full];
-                        }
-                    }
-                    delete aspectRatios[photoUrl];
-
-                    await updateDoc(setRef, {
-                        urls: arrayRemove(photoUrl),
-                        adultUrls: arrayRemove(photoUrl),
-                        archivedUrls: arrayRemove(photoUrl),
-                        thumbUrls,
-                        aspectRatios
-                    });
-                } else {
-                    if (photoThumbMap.has(photoUrl)) {
-                        const thumb = photoThumbMap.get(photoUrl);
-                        cfUrlsToDelete.push(thumb);
-                        excludedUrls.push(thumb);
-                    }
-                    await updateDoc(setRef, {
-                        urls: arrayRemove(photoUrl),
-                        adultUrls: arrayRemove(photoUrl),
-                        archivedUrls: arrayRemove(photoUrl)
-                    }).catch(() => {});
-                }
-            }
-
-            // Also delete from Cloudflare R2 bucket (both full-res and thumbnail)
-            await deleteFromCloudflare(cfUrlsToDelete);
-
-            // Clean up model or theme from metadata/tags if this was the last photo/set containing it
-            if (candidateModels.length > 0 || candidateThemes.length > 0) {
-                await cleanupOrphanedMetadata({
-                    candidateModels,
-                    candidateThemes,
-                    excludedDocIds: deletedDocIds,
-                    excludedUrls
-                });
-            }
-
+            await removePhotos(categoryId, [photoUrl]);
             photoModelMap.delete(photoUrl);
+            photoThumbMap.delete(photoUrl);
 
             // Reload data
             await loadPhotos();
@@ -750,7 +646,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    const deleteCategory = async (categoryId, extraUrls = [], extraThumbUrls = {}) => {
+    const deleteCategory = async (categoryId) => {
         const confirmed = await showConfirmModal({
             title: "Delete Entire Photoshoot",
             message: "Are you sure you want to permanently delete this ENTIRE set? This cannot be undone.",
@@ -760,20 +656,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirmed) return;
 
         try {
-            const targetCat = categoriesData.find(c => c.categoryId === categoryId);
-            const combinedThumbs = {
-                ...(targetCat?.thumbUrls || {}),
-                ...extraThumbUrls,
-                ...Object.fromEntries(photoThumbMap)
-            };
-            const combinedUrls = targetCat && Array.isArray(targetCat.urls) ? targetCat.urls : extraUrls;
-            await deletePhotoshootSet(categoryId, {
-                extraUrls: combinedUrls,
-                thumbUrls: combinedThumbs,
-                categoryName: targetCat?.categoryName,
-                modelName: targetCat?.modelName,
-                theme: targetCat?.theme
-            });
+            await deletePhotoshootSet(categoryId);
+            photoModelMap.clear();
+            photoThumbMap.clear();
             await loadPhotos();
         } catch (error) {
             console.error("Error deleting photo set:", error);
@@ -1040,19 +925,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // Map existing items by url
+        // Shared photos need separate controls for each set.
         const existingCards = new Map();
         flowContainer.querySelectorAll('.masonry-item[data-url]').forEach(card => {
-            existingCards.set(card.dataset.url, card);
+            existingCards.set(card.dataset.categoryId + '\n' + card.dataset.url, card);
         });
 
         // Reconcile
         const newWrappersToObserve = [];
         flowItems.forEach(({ url, cat }, index) => {
             const isPriority = index < priorityCount();
-            if (existingCards.has(url)) {
-                const card = existingCards.get(url);
-                existingCards.delete(url);
+            const key = cat.categoryId + '\n' + url;
+            if (existingCards.has(key)) {
+                const card = existingCards.get(key);
+                existingCards.delete(key);
                 updateFlowCardAdminState(card, cat, url);
                 if (isPriority) {
                     const img = card.querySelector('img.masonry-img');
@@ -1090,7 +976,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         setCards(categoriesContainer, sets, {
             admin: isAdmin,
             onArchive: archiveCategory,
-            onDelete: cat => deleteCategory(cat.categoryId, cat.urls, cat.thumbUrls),
+            onDelete: cat => deleteCategory(cat.categoryId),
             onDeletePhoto: deletePhoto,
             themeTitle: catalogView.themeTitle,
             thumbnail: getThumbnailUrl,

@@ -24,7 +24,7 @@ const orderDoc = admin => doc(db, 'settings', admin ? 'single_shots_order' : 'si
 export const readOrder = admin => getDoc(orderDoc(admin)).catch(() => null);
 
 // Keep real image URLs out of public ordering metadata, even after archiving.
-async function orderKey(url) {
+export async function orderKey(url) {
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url));
     return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
 }

@@ -778,8 +778,23 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             if (isTouchMode) updateTouchHeaderTransform();
         });
 
+        // Let inner panes consume the gesture before the masthead handles page scroll.
+        function scrollsInside(event) {
+            for (const el of event.composedPath()) {
+                if (el === document.body || el === document.documentElement || el.id === 'dashboard-view') break;
+                if (!(el instanceof HTMLElement)) continue;
+                if (el.scrollHeight <= el.clientHeight || !el.clientHeight) continue;
+                if (!/^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY)) continue;
+                if (!event.deltaY || (event.deltaY < 0 ? el.scrollTop > 0 :
+                    el.scrollTop + el.clientHeight < el.scrollHeight - 0.5)) return true;
+            }
+            return false;
+        }
+
         // Wheel interceptor for desktop (mouse): folds in one go on 1 scroll down, unfolds in one go on 1 scroll up
         window.addEventListener('wheel', (e) => {
+            if (e.defaultPrevented || e.ctrlKey || e.shiftKey || !e.deltaY ||
+                Math.abs(e.deltaX) >= Math.abs(e.deltaY) || scrollsInside(e)) return;
             if (isTouchMode) {
                 isTouchMode = false;
                 document.body.classList.remove('touch-scroll-mode');
@@ -843,6 +858,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
         // Touch event handlers for mobile/tablet devices
         window.addEventListener('touchstart', (e) => {
+            if (e.defaultPrevented || e.touches.length !== 1 || scrollsInside(e)) return;
             if (!isTouchMode) {
                 isTouchMode = true;
                 if (window.innerWidth > 768) {
@@ -876,7 +892,6 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         }
 
         window.addEventListener('scroll', onScroll, { passive: true });
-        document.addEventListener('scroll', onScroll, { passive: true, capture: true });
 
         function attachDashboardScroll() {
             const dv = document.getElementById('dashboard-view');

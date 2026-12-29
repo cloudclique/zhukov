@@ -1,4 +1,6 @@
-import { coverPicker, uploadCover, checkCoverChange, retireCover } from "../photoshoots/set-cover.js?v=1";
+import { retryPendingDeletes } from '../photoshoots/delete-set-helper.js?v=3';
+import { tags, tagEditor } from '../photoshoots/tags.js?v=1';
+import { coverPicker, uploadCover, checkCoverChange, retireCover } from "../photoshoots/set-cover.js?v=2";
 import { prices } from "../collection-shop.js?v=3";
 import { saveOrder } from "../gallery-data.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -459,8 +461,8 @@ document.addEventListener('DOMContentLoaded', () => {
         modelDropdown.innerHTML = '';
         activeModelDropdownIndex = -1;
 
-        const q = (filterText || '').trim().toLowerCase();
-        const filtered = allModels.filter(m => !q || m.toLowerCase().includes(q));
+        const editor = tagEditor(filterText);
+        const filtered = allModels.filter(editor.matches);
 
         if (filtered.length > 0) {
             const header = document.createElement('div');
@@ -474,12 +476,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.setAttribute('tabindex', '0');
                 el.innerHTML = `
                     <div class="dropdown-item-header">
-                        <span class="dropdown-item-title">${modelName}</span>
+                        <span class="dropdown-item-title"></span>
                         <span class="dropdown-tag-badge">Model</span>
                     </div>
                 `;
+                el.querySelector('.dropdown-item-title').textContent = modelName;
                 el.addEventListener('click', () => {
-                    modelInput.value = modelName;
+                    modelInput.value = editor.pick(modelName);
                     closeModelDropdown();
                 });
                 modelDropdown.appendChild(el);
@@ -578,8 +581,8 @@ document.addEventListener('DOMContentLoaded', () => {
         themeDropdown.innerHTML = '';
         activeThemeDropdownIndex = -1;
 
-        const q = (filterText || '').trim().toLowerCase();
-        const filtered = allThemes.filter(t => !q || t.toLowerCase().includes(q));
+        const editor = tagEditor(filterText);
+        const filtered = allThemes.filter(editor.matches);
 
         if (filtered.length > 0) {
             const header = document.createElement('div');
@@ -593,12 +596,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.setAttribute('tabindex', '0');
                 el.innerHTML = `
                     <div class="dropdown-item-header">
-                        <span class="dropdown-item-title">${themeName}</span>
+                        <span class="dropdown-item-title"></span>
                         <span class="dropdown-tag-badge">Theme</span>
                     </div>
                 `;
+                el.querySelector('.dropdown-item-title').textContent = themeName;
                 el.addEventListener('click', () => {
-                    themeInput.value = themeName;
+                    themeInput.value = editor.pick(themeName);
                     closeThemeDropdown();
                 });
                 themeDropdown.appendChild(el);
@@ -848,8 +852,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
             };
 
-            allModels = dedupeCi(Array.from(modelsSet));
-            allThemes = dedupeCi(Array.from(themesSet));
+            allModels = dedupeCi(tags([...modelsSet]));
+            allThemes = dedupeCi(tags([...themesSet]));
 
             // Sort alphabetically within each section
             rawPublic.sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -887,10 +891,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
             if (model && model.toLowerCase() !== 'unknown') {
-                updates.models = arrayUnion(model);
+                updates.models = arrayUnion(...tags(model));
             }
             if (theme && theme.toLowerCase() !== 'none') {
-                updates.themes = arrayUnion(theme);
+                updates.themes = arrayUnion(...tags(theme));
             }
 
             if (Object.keys(updates).length > 0) {
@@ -910,6 +914,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const userSnap = await getDoc(userRef);
 
                 if (userSnap.exists() && userSnap.data().role === 'admin') {
+                    retryPendingDeletes();
                     if (window.updateHeaderAuthState) window.updateHeaderAuthState(user, true);
                     authWarning.classList.add('hidden');
                     uploadSection.classList.remove('hidden');
@@ -1171,8 +1176,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        const modelName = modelInput.value.trim();
-        const theme = themeInput.value.trim();
+        const modelName = tags(modelInput.value).join(' & ');
+        const theme = tags(themeInput.value).join(' & ');
         const description = descInput ? descInput.value.trim() : '';
         const isAdult = adultFiles.size > 0;
         const isArchived = archiveInput ? Boolean(archiveInput.checked) : false;

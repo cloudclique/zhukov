@@ -1,6 +1,6 @@
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
 import { addSetDownload, setPhotoSource } from "/media-access.4b040a753584.js?v=5";
-import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
+import { galleryDocuments, readOrder, positions, saveOrder } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, updateDoc, arrayRemove, arrayUnion, addDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -8,8 +8,7 @@ import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
 import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
-import { deleteFromCloudflare } from "../cloudflare-storage.js";
-import { deletePhotoshootSet, cleanupOrphanedMetadata } from "./delete-set-helper.js?v=2";
+import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes, editSetTags } from "/photoshoots/delete-set-helper.c7515e1c7e1d.js?v=3";
 
 // --- CONFIGURATION ---
 // Change this number to control the maximum columns in Flow View (default: 5):
@@ -80,6 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const userDoc = await getDoc(doc(db, 'users', user.uid));
                 if (userDoc.exists() && userDoc.data().role === 'admin') {
                     isAdmin = true;
+                    if (auth.currentUser === user) retryPendingDeletes();
                 } else {
                     isAdmin = false;
                 }
@@ -783,8 +783,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const count = urls.length;
                 const title = count === 1 ? "Delete Photo" : `Delete ${count} Photos`;
                 const message = count === 1
-                    ? "Are you sure you want to delete this photo? This will remove it from the photoshoot."
-                    : `Are you sure you want to delete these ${count} photos? This will remove them from the photoshoot.`;
+                    ? "Are you sure you want to delete this photo? Deleting the last photo also removes the empty set and its cover."
+                    : `Are you sure you want to delete these ${count} photos? Deleting the last photo also removes the empty set and its cover.`;
                 const confirmText = count === 1 ? "Delete Photo" : `Delete ${count} Photos`;
 
                 const confirmed = await showConfirmModal({
@@ -796,150 +796,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!confirmed) return;
 
                 try {
-                    invalidateCache('photoshoots');
-                    invalidateCache('gallery');
-
-                    const cfUrlsToDelete = [...urls];
-                    const candidateModels = [];
-                    const candidateThemes = [];
-                    const deletedDocIds = [];
-                    const excludedUrls = [...urls];
-
-                    if (categoryId === 'single-shots') {
-                        for (const photoUrl of urls) {
-                            if (photoThumbMap.has(photoUrl)) {
-                                const thumb = photoThumbMap.get(photoUrl);
-                                cfUrlsToDelete.push(thumb);
-                                excludedUrls.push(thumb);
-                            }
-                            if (photoModelMap.has(photoUrl)) {
-                                candidateModels.push(photoModelMap.get(photoUrl));
-                            }
-                            const q = query(collection(db, 'single_shots'), where('url', '==', photoUrl));
-                            const snap = await getDocs(q);
-                            for (const d of snap.docs) {
-                                const data = d.data() || {};
-                                if (data.thumbUrl) {
-                                    cfUrlsToDelete.push(data.thumbUrl);
-                                    excludedUrls.push(data.thumbUrl);
-                                }
-                                if (data.modelName) candidateModels.push(data.modelName);
-                                if (data.theme) candidateThemes.push(data.theme);
-                                deletedDocIds.push(d.id);
-                                await deleteDoc(doc(db, 'single_shots', d.id));
-                            }
-                            const qThumb = query(collection(db, 'single_shots'), where('thumbUrl', '==', photoUrl));
-                            const snapThumb = await getDocs(qThumb);
-                            for (const d of snapThumb.docs) {
-                                const data = d.data() || {};
-                                if (data.url) {
-                                    cfUrlsToDelete.push(data.url);
-                                    excludedUrls.push(data.url);
-                                }
-                                if (data.modelName) candidateModels.push(data.modelName);
-                                if (data.theme) candidateThemes.push(data.theme);
-                                deletedDocIds.push(d.id);
-                                await deleteDoc(doc(db, 'single_shots', d.id));
-                            }
-                        }
-                        try {
-                            const orderRef = doc(db, 'settings', 'single_shots_order');
-                            await updateDoc(orderRef, { order: arrayRemove(...urls) });
-                        } catch (_) { }
-                    } else {
-                        const setRef = doc(db, 'photo_sets', categoryId);
-                        const setSnap = await getDoc(setRef);
-                        if (setSnap.exists()) {
-                            const data = setSnap.data() || {};
-                            if (data.modelName) candidateModels.push(data.modelName);
-                            if (data.theme) candidateThemes.push(data.theme);
-                            const thumbUrls = { ...(data.thumbUrls || {}) };
-                            const aspectRatios = { ...(data.aspectRatios || {}) };
-                            urls.forEach(u => {
-                                if (thumbUrls[u]) {
-                                    cfUrlsToDelete.push(thumbUrls[u]);
-                                    excludedUrls.push(thumbUrls[u]);
-                                    delete thumbUrls[u];
-                                } else if (photoThumbMap.has(u)) {
-                                    const thumb = photoThumbMap.get(u);
-                                    cfUrlsToDelete.push(thumb);
-                                    excludedUrls.push(thumb);
-                                }
-                                for (const [full, thumb] of Object.entries(thumbUrls)) {
-                                    if (thumb === u) {
-                                        cfUrlsToDelete.push(full);
-                                        excludedUrls.push(full);
-                                        delete thumbUrls[full];
-                                        delete aspectRatios[full];
-                                    }
-                                }
-                                delete aspectRatios[u];
-                            });
-                            await updateDoc(setRef, {
-                                urls: arrayRemove(...urls),
-                                adultUrls: arrayRemove(...urls),
-                                archivedUrls: arrayRemove(...urls),
-                                thumbUrls,
-                                aspectRatios
-                            });
-                        } else {
-                            await updateDoc(setRef, {
-                                urls: arrayRemove(...urls),
-                                adultUrls: arrayRemove(...urls),
-                                archivedUrls: arrayRemove(...urls)
-                            }).catch(() => { });
-                        }
+                    const result = await removePhotos(categoryId, urls);
+                    if (result.deletedSet) {
+                        window.location.href = window.zhLocale.path(fromArchived ? '/photoshoots/archived.html' : '/photoshoots/');
+                        return;
                     }
-
-                    // Also delete all affected images (full-res and thumbnails) from Cloudflare R2 bucket
-                    await deleteFromCloudflare(cfUrlsToDelete);
-
-                    // Clean up model or theme from metadata/tags if this was the last photo/set containing it
-                    if (candidateModels.length > 0 || candidateThemes.length > 0) {
-                        await cleanupOrphanedMetadata({
-                            candidateModels,
-                            candidateThemes,
-                            excludedDocIds: deletedDocIds,
-                            excludedUrls
-                        });
-                    }
-
-                    urls.forEach(u => photoModelMap.delete(u));
-
-                    // Animate out and remove matching wrappers in-place
-                    const wrappersToRemove = [];
-                    gridContainer.querySelectorAll('.masonry-item').forEach(item => {
-                        const img = item.querySelector('img.masonry-img');
-                        if (img && (urls.includes(img.dataset.fullUrl) || urls.includes(img.src))) {
-                            wrappersToRemove.push(item);
-                        }
-                    });
-
-                    wrappersToRemove.forEach(wrapper => {
-                        wrapper.style.transition = 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)';
-                        wrapper.style.opacity = '0';
-                        wrapper.style.transform = 'scale(0.85)';
-                        setTimeout(() => wrapper.remove(), 300);
-                    });
-
-                    urls.forEach(u => {
-                        const idx = currentUrls.indexOf(u);
-                        if (idx !== -1) currentUrls.splice(idx, 1);
-                        const allIdx = allLoadedUrls.indexOf(u);
-                        if (allIdx !== -1) allLoadedUrls.splice(allIdx, 1);
-                        selectedPhotoUrls.delete(u);
-                    });
-
-                    setTimeout(() => {
-                        updatePhotoCount();
-                        if (currentUrls.length === 0) {
-                            gridContainer.innerHTML = `<div style="text-align: center; color: #94a3b8; width: 100%;">No photos in this set.</div>`;
-                            toggleSelectionMode(false);
-                        } else {
-                            updateSelectionUI();
-                            if (currentRatioMode !== '1:1') layoutMasonry();
-                        }
-                    }, 310);
+                    toggleSelectionMode(false);
+                    photoModelMap.clear();
+                    photoThumbMap.clear();
+                    await loadGallery();
                 } catch (error) {
                     console.error("Error deleting photos:", error);
                     alert("Error deleting photos: " + (error.message || error));
@@ -1293,13 +1158,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 if (!confirmed) return;
                 try {
-                    await deletePhotoshootSet(categoryId, {
-                        extraUrls: currentUrls,
-                        thumbUrls: Object.fromEntries(photoThumbMap),
-                        categoryName,
-                        modelName: currentModelName
-                    });
-                    window.location.href = window.zhLocale.path('/photoshoots/'); // Redirect back
+                    await deletePhotoshootSet(categoryId);
+                    window.location.href = window.zhLocale.path(fromArchived ? '/photoshoots/archived.html' : '/photoshoots/');
                 } catch (error) {
                     console.error("Error deleting photo set:", error);
                     alert("Error deleting photo set: " + (error.message || error));
@@ -1384,7 +1244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tools.className = 'gallery-commerce';
             if (editor) {
                 editor.editPrice(tools);
-                const { editCover } = await import('./set-cover.js?v=1');
+                const { editCover } = await import('/photoshoots/set-cover.cab8f0c64711.js?v=2');
                 if (currentReqId !== loadGalleryReqId) return;
                 editCover(tools, categoryId, setData, loadGallery);
             } else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
@@ -1470,86 +1330,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     return;
                                 }
 
-                                const docRef = doc(db, 'photo_sets', categoryId);
-                                const updates = {};
-                                if (fieldName === 'date') {
-                                    updates[fieldName] = new Date(input.value).toISOString();
+                                if (['modelName', 'theme', 'categoryName'].includes(fieldName)) {
+                                    await editSetTags(categoryId, fieldName, newVal);
                                 } else {
-                                    updates[fieldName] = newVal;
+                                    const value = fieldName === 'date' ? new Date(newVal).toISOString() : newVal;
+                                    await updateDoc(doc(db, 'photo_sets', categoryId), { [fieldName]: value });
+                                    invalidateCache();
                                 }
-
-                                invalidateCache('photoshoots');
-                                invalidateCache('gallery');
-                                await updateDoc(docRef, updates);
-
-                                // Update metadata tags document when a set or tag is renamed
-                                if (fieldName === 'categoryName' || fieldName === 'modelName' || fieldName === 'theme') {
-                                    const oldName = (currentRaw || '').trim();
-                                    if (oldName && oldName !== newVal) {
-                                        try {
-                                            const tagsRef = doc(db, 'metadata', 'tags');
-                                            const tagsSnap = await getDoc(tagsRef);
-                                            const tagArrayKey = fieldName === 'categoryName' ? 'categories' : (fieldName === 'modelName' ? 'models' : 'themes');
-                                            if (tagsSnap.exists()) {
-                                                const tagsData = tagsSnap.data();
-                                                let tagList = Array.isArray(tagsData[tagArrayKey]) ? [...tagsData[tagArrayKey]] : [];
-
-                                                if (fieldName === 'categoryName') {
-                                                    // Categories are {id, name} objects (or legacy strings)
-                                                    // Find by stable ID first, then fall back to name match
-                                                    const idxById = tagList.findIndex(c => typeof c === 'object' && c !== null && c.id === categoryId);
-                                                    if (idxById !== -1) {
-                                                        tagList[idxById] = { ...tagList[idxById], name: newVal };
-                                                    } else {
-                                                        // Legacy string entry — upgrade it to {id, name}
-                                                        const idxByName = tagList.findIndex(c =>
-                                                            (typeof c === 'string' && c.trim().toLowerCase() === oldName.toLowerCase()) ||
-                                                            (typeof c === 'object' && c !== null && (c.name || '').trim().toLowerCase() === oldName.toLowerCase())
-                                                        );
-                                                        if (idxByName !== -1) {
-                                                            tagList[idxByName] = { id: categoryId, name: newVal };
-                                                            // Remove any leftover duplicate with old name
-                                                            tagList = tagList.filter((c, i) => i === idxByName || (
-                                                                typeof c === 'string' ? c !== oldName : (c.name !== oldName || i === idxByName)
-                                                            ));
-                                                        } else {
-                                                            tagList.push({ id: categoryId, name: newVal });
-                                                        }
-                                                    }
-                                                } else {
-                                                    // models / themes — plain string arrays
-                                                    const exactIdx = tagList.indexOf(oldName);
-                                                    if (exactIdx !== -1) {
-                                                        tagList[exactIdx] = newVal;
-                                                    } else {
-                                                        const ciIdx = tagList.findIndex(item => typeof item === 'string' && item.trim().toLowerCase() === oldName.toLowerCase());
-                                                        if (ciIdx !== -1) {
-                                                            tagList[ciIdx] = newVal;
-                                                        } else if (!tagList.includes(newVal)) {
-                                                            tagList.push(newVal);
-                                                        }
-                                                    }
-                                                }
-
-                                                tagList = tagList.filter((item, i) => {
-                                                    if (typeof item === 'object' && item !== null) {
-                                                        return tagList.findIndex(c => typeof c === 'object' && c !== null && c.id === item.id) === i;
-                                                    }
-                                                    return tagList.indexOf(item) === i;
-                                                });
-                                                await setDoc(tagsRef, { [tagArrayKey]: tagList }, { merge: true });
-                                            } else {
-                                                const newEntry = fieldName === 'categoryName'
-                                                    ? [{ id: categoryId, name: newVal }]
-                                                    : [newVal];
-                                                await setDoc(tagsRef, { [tagArrayKey]: newEntry }, { merge: true });
-                                            }
-                                        } catch (tagErr) {
-                                            console.warn(`Could not update metadata tags for ${fieldName}:`, tagErr);
-                                        }
-                                    }
-                                }
-
                                 loadGallery(); // Reload to reflect changes globally
                             } catch (e) {
                                 console.error("Error updating field:", e);

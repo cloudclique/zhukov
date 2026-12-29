@@ -6,9 +6,9 @@ import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signO
 import { doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
-import { deletePhotoshootSet } from "./delete-set-helper.js?v=2";
+import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes } from "/photoshoots/delete-set-helper.c7515e1c7e1d.js?v=3";
 import { setRatio } from "./image-ratios.js";
-import { setupCollection } from "/photoshoots/collection.a82c11ab6c6e.js?v=5";
+import { setupCollection } from "/photoshoots/collection.477fc7f07fda.js?v=5";
 import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
 
 // --- CONFIGURATION ---
@@ -491,7 +491,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const deleteCategory = async (categoryId, rowElement, extraUrls = [], extraThumbUrls = {}) => {
+    const deletePhoto = async (id, url) => {
+        if (!await showConfirmModal({
+            title: "Delete Photo",
+            message: "Delete this photo permanently? Deleting the last photo also removes the empty set and its cover.",
+            confirmText: "Delete Photo", confirmVariant: "red"
+        })) return;
+        try {
+            await removePhotos(id, [url]);
+            photoModelMap.delete(url);
+            photoThumbMap.delete(url);
+            await loadArchivedPhotos();
+        } catch (error) {
+            alert("Error deleting photo: " + error.message);
+        }
+    };
+
+    const deleteCategory = async (categoryId) => {
         const confirmed = await showConfirmModal({
             title: "Delete Archived Set",
             message: "Permanently delete this ENTIRE photoshoot set? This cannot be undone.",
@@ -501,33 +517,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!confirmed) return;
 
         try {
-            const targetCat = categoriesData.find(c => c.categoryId === categoryId);
-            const combinedThumbs = {
-                ...(targetCat?.thumbUrls || {}),
-                ...extraThumbUrls,
-                ...Object.fromEntries(photoThumbMap)
-            };
-            const combinedUrls = targetCat && Array.isArray(targetCat.urls) ? targetCat.urls : extraUrls;
-            await deletePhotoshootSet(categoryId, {
-                extraUrls: combinedUrls,
-                thumbUrls: combinedThumbs,
-                categoryName: targetCat?.categoryName,
-                modelName: targetCat?.modelName,
-                theme: targetCat?.theme
-            });
-
-            if (rowElement) {
-                rowElement.style.transition = 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
-                rowElement.style.opacity = '0';
-                rowElement.style.transform = 'translateY(-10px)';
-                setTimeout(() => {
-                    rowElement.remove();
-                    categoriesData = categoriesData.filter(c => c.categoryId !== categoryId);
-                    setCachedData('archived_photo_sets_v2', categoriesData);
-                    if (categoriesData.length === 0) showViewState('empty');
-                    else renderCurrentView();
-                }, 350);
-            }
+            await deletePhotoshootSet(categoryId);
+            photoThumbMap.clear();
+            photoModelMap.clear();
+            await loadArchivedPhotos();
         } catch (error) {
             console.error("Error deleting set:", error);
             alert("Error deleting set: " + (error.message || error));
@@ -610,12 +603,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Permission checks can add more photos. Keep already displayed
         // thumbnails and their in-progress requests when the set is unchanged.
-        const existing = new Map(Array.from(flowContainer.children, card => [card.dataset.url, card]));
+        const existing = new Map(Array.from(flowContainer.children, card => [card.category?.categoryId + '\n' + card.dataset.url, card]));
         flowItems.forEach(({ url, cat }, index) => {
             const isPriority = index < priorityCount();
-            const previous = existing.get(url);
+            const key = cat.categoryId + '\n' + url;
+            const previous = existing.get(key);
             if (previous?.category === cat) {
-                existing.delete(url);
+                existing.delete(key);
                 if (flowContainer.children[index] !== previous) {
                     flowContainer.insertBefore(previous, flowContainer.children[index] || null);
                 }
@@ -718,6 +712,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             attachTiltEffect(wrapper);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'delete-photo-btn';
+            remove.textContent = '×';
+            remove.setAttribute('aria-label', window.zhLocale.text('Delete Photo'));
+            remove.onclick = event => {
+                event.stopPropagation();
+                deletePhoto(cat.categoryId, url);
+            };
+            wrapper.append(remove);
             flowContainer.insertBefore(wrapper, flowContainer.children[index] || null);
             if (flowViewportObserver && !isPriority) {
                 flowViewportObserver.observe(wrapper);
@@ -735,7 +739,8 @@ document.addEventListener('DOMContentLoaded', () => {
         setCards(categoriesContainer, sets, {
             admin: true, archived: true,
             onArchive: unarchiveCategory,
-            onDelete: (cat, card) => deleteCategory(cat.categoryId, card, cat.urls, cat.thumbUrls),
+            onDelete: cat => deleteCategory(cat.categoryId),
+            onDeletePhoto: deletePhoto,
             themeTitle: catalogView.themeTitle,
             thumbnail: getThumbnailUrl,
             open: (img, cat, url) => openLightbox(img, cat.categoryName, cat.categoryId,
@@ -895,6 +900,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (auth.currentUser !== user) return;
                 if (userDoc.exists() && userDoc.data().role === 'admin') {
                     if (window.updateHeaderAuthState) window.updateHeaderAuthState(user, true);
+                    retryPendingDeletes();
                     loadArchivedPhotos();
                 } else {
                     if (window.updateHeaderAuthState) window.updateHeaderAuthState(user, false);

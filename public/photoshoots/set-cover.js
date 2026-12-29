@@ -2,7 +2,7 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth
 import { doc, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db } from '../firebase-config.js';
 import { invalidateCache } from '../site-cache.js';
-import { deleteFromCloudflare } from '../cloudflare-storage.js';
+import { retireUnusedCover } from './delete-set-helper.js?v=3';
 import { collectionApi } from '../collection-shop.js?v=3';
 
 const tr = value => window.zhLocale.text(value);
@@ -117,8 +117,7 @@ export function checkCoverChange(data, expected) {
 
 export async function retireCover(previous, next, urls) {
     if (!valid(previous) || next === previous || urls?.includes(previous)) return;
-    const result = await deleteFromCloudflare([previous]);
-    if (!result.success) console.warn('Previous set cover could not be removed.');
+    await retireUnusedCover(previous);
 }
 
 export function editCover(container, id, data, reload) {
