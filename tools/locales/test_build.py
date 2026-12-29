@@ -214,6 +214,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(set(public['promotions']), {'New offer', 'Summer dates', 'Book now',
                                                      'Free prints', 'What time?', 'At sunset'})
         self.assertEqual(public['galleries'], ['On location', 'Summer light'])
+        combined = collect([], [{'theme': 'Summer light & Fashion', 'modelName': 'Anna & Ada'}])
+        self.assertEqual(set(combined['galleries']), {'Summer light & Fashion', 'Summer light', 'Fashion'})
         changed = collect([promotion('Winter dates')], [])
         self.assertIn('Winter dates', changed['promotions'])
         self.assertNotIn('Summer dates', changed['promotions'])

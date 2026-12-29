@@ -82,6 +82,9 @@ def collect(promotions, galleries):
             continue
         for key in ('theme', 'description'):
             add(photos, gallery.get(key))
+        if isinstance(gallery.get('theme'), str):
+            for theme in gallery['theme'].split(' & '):
+                add(photos, theme.strip())
     return {'promotions': sorted(promos), 'galleries': sorted(photos)}
 
 

@@ -142,6 +142,8 @@ def script_source(name):
         files.append('photoshoots/set-cover.js')
     if name.startswith(('photoshoots/', 'basket/', 'payment/')):
         files.append('collection-shop.js')
+    if name.startswith(('photoshoots/', 'upload/')):
+        files.append('photoshoots/delete-set-helper.js')
     if name == 'photoshoots/gallery.html':
         files.append('photoshoots/collection-admin.js')
     source = html.unescape('\n'.join(read(f) for f in files))
@@ -161,7 +163,9 @@ def alternates(name):
 VERSIONED_ASSETS = (
     'styles.css', 'site-components.js', 'script.js', 'basket/basket.js', 'basket/basket.css',
     'promotion/promotion.js', 'media-access.js', 'photoshoots/masonry.js',
-    'photoshoots/set-cards.js', 'photoshoots/collection.js',
+    'cloudflare-storage.js', 'gallery-data.js', 'photoshoots/tags.js',
+    'photoshoots/media-cleanup.js', 'photoshoots/delete-set-helper.js', 'photoshoots/set-cover.js',
+    'upload/upload.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
     'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
     'photoshoots/gallery.css',

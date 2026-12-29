@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v118';
+const CACHE_NAME_STATIC = 'zhukov-static-v119';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=78',
@@ -9,7 +9,9 @@ const CORE_ASSETS = [
 
 const PHOTO_ASSETS = [
     '/collection-shop.js?v=3', '/photoshoots/image-ratios.js', '/photoshoots/masonry.js?v=2',
-    '/photoshoots/delete-set-helper.js?v=2', '/cloudflare-storage.js'
+    '/photoshoots/tags.js?v=1', '/photoshoots/media-cleanup.js?v=1',
+    '/photoshoots/delete-set-helper.js?v=3', '/photoshoots/set-cover.js?v=2',
+    '/gallery-data.js?v=2', '/cloudflare-storage.js?v=2', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
     '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=9', '/photoshoots/collection.js?v=5', '/photoshoots/set-cards.js?v=1', '/photoshoots/script.js?v=70', ...PHOTO_ASSETS],
@@ -25,7 +27,7 @@ const PAGE_ASSETS = {
     '/promotion/': ['/promotion/promotion.css?v=3.1', '/promotion/promotion.js?v=3.3'],
     '/basket/': ['/basket/basket.css?v=3', '/basket/basket.js?v=3', '/collection-shop.js?v=3'],
     '/payment/': ['/basket/basket.css?v=3', '/basket/basket.js?v=3', '/collection-shop.js?v=3'],
-    '/upload/': ['/upload/upload.css?v=29', '/photoshoots/set-cover.css?v=1', '/photoshoots/set-cover.js?v=1', '/upload/upload.js?v=33', '/cloudflare-storage.js'],
+    '/upload/': ['/upload/upload.css?v=29', '/photoshoots/set-cover.css?v=1', '/upload/upload.js?v=33', ...PHOTO_ASSETS],
     '/moodboard/': ['/moodboard/moodboard.css?v=63', '/moodboard/moodboard.js?v=2.6', '/cloudflare-storage.js'],
     '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.js?v=4']
 };

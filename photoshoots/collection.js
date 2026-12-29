@@ -1,3 +1,4 @@
+import { tags } from './tags.js?v=1';
 // Theme filtering and view preferences shared by Photoshoots and Archive.
 const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ');
 const keyOf = value => {
@@ -5,14 +6,19 @@ const keyOf = value => {
     return !key || key === 'none' || key === '/' ? '-' : 't:' + key;
 };
 
+function themesForFilter(value) {
+    const values = tags(value);
+    return values.length ? values : [''];
+}
+
 export function filterSets(sets, key) {
     if (!key) return sets;
     const matches = [];
     for (const set of sets) {
         if (set.categoryId === 'single-shots') {
-            const urls = set.urls.filter(url => keyOf(set.photoThemes?.[url]) === key);
+            const urls = set.urls.filter(url => themesForFilter(set.photoThemes?.[url]).some(value => keyOf(value) === key));
             if (urls.length) matches.push({ ...set, urls });
-        } else if (keyOf(set.theme) === key) {
+        } else if (themesForFilter(set.theme).some(value => keyOf(value) === key)) {
             matches.push(set);
         }
     }
@@ -64,7 +70,7 @@ export function setupCollection({ storageKey, onChange }) {
     });
 
     function themeTitle(value) {
-        return keyOf(value) === '-' ? text('No theme') : copy(normalize(value));
+        return themesForFilter(value).map(part => keyOf(part) === '-' ? text('No theme') : copy(normalize(part))).join(' & ');
     }
 
     function visible(sets) {
@@ -76,8 +82,8 @@ export function setupCollection({ storageKey, onChange }) {
             };
             for (const set of sets) {
                 if (set.categoryId === 'single-shots') {
-                    for (const url of set.urls) add(set.photoThemes?.[url]);
-                } else add(set.theme);
+                    for (const url of set.urls) themesForFilter(set.photoThemes?.[url]).forEach(add);
+                } else themesForFilter(set.theme).forEach(add);
             }
             const sorted = [...themes].sort(([a, x], [b, y]) =>
                 a === '-' ? 1 : b === '-' ? -1 : x.localeCompare(y, tag));
