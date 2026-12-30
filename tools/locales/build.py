@@ -168,6 +168,8 @@ VERSIONED_ASSETS = (
     'upload/upload.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
     'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery-stats.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
+    'moodboard/pose-frames.js', 'moodboard/canvas-images.js', 'moodboard/moodboard.css',
+    'moodboard/moodboard.js', 'mood-dash/mood-dash.js',
     'photoshoots/gallery.css', 'poses/references.js', 'poses/poses.js', 'poses/poses.css',
 )
 ASSET_URL = re.compile(r"""(?<=["'])(?:/(?!/)|\.\.?/)[\w./-]+\.(?:js|css)(?=\?v=)""")

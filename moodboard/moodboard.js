@@ -4,6 +4,8 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, onSnaps
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
+import { canvasImages } from './canvas-images.js?v=1';
+import { removeBoardFrames } from './pose-frames.js?v=1';
 
 // Initialize Firebase Auth
 const auth = getAuth(app);
@@ -90,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const activeBoardRoleBadge = document.getElementById('active-board-role-badge');
 
     const canvasViewport = document.getElementById('canvas-viewport');
+    const images = canvasImages(canvasViewport, auth);
     const canvasWorld = document.getElementById('canvas-world');
     const elementsContainer = document.getElementById('elements-container');
     drawingCanvas = document.getElementById('drawing-layer');
@@ -287,6 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Auth Management ---
     onAuthStateChanged(auth, async (user) => {
+        if (currentUser !== user) images.clearFrames();
         currentUser = user;
         const targetBoardFromUrl = getBoardIdFromUrl();
 
@@ -296,8 +300,10 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const userRef = doc(db, 'users', user.uid);
                 const userSnap = await getDoc(userRef);
+                if (auth.currentUser !== user) return;
                 currentIsAdmin = userSnap.exists() && userSnap.data().role === 'admin';
             } catch (err) {
+                if (auth.currentUser !== user) return;
                 console.error("User role check failed:", err);
                 currentIsAdmin = false;
             }
@@ -321,6 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // If a board is currently open, immediately re-sync permissions with resolved admin/collaborator state!
             if (activeBoardId && activeBoardData) {
                 syncBoardPermissions();
+                if (activeBoardCanEdit || activeBoardData.viewViaUrl) renderCanvasElements(activeBoardData.elements);
             } else if (targetBoardFromUrl && !activeBoardId) {
                 openMoodboard(targetBoardFromUrl);
             } else if (!activeBoardId) {
@@ -343,9 +350,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (activeBoardId && activeBoardData) {
                 syncBoardPermissions();
-            } else if (targetBoardFromUrl) {
+                if (activeBoardData.viewViaUrl) renderCanvasElements(activeBoardData.elements);
+            } else if (targetBoardFromUrl && !activeBoardId) {
                 openMoodboard(targetBoardFromUrl);
-            } else {
+            } else if (!activeBoardId) {
                 exitBoardToDashboard();
             }
         }
@@ -368,13 +376,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- User-Scoped Action-Based History (Undo / Redo) ---
     // Sync viewport height with mobile/tablet visual viewport to compensate for browser searchbars and tabs
+    let lastHeight = 0;
     const syncVisualViewportHeight = () => {
         const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        if (lastHeight === vh) return;
+        lastHeight = vh;
         document.documentElement.style.setProperty('--vvh', `${vh}px`);
     };
-    window.visualViewport?.addEventListener('resize', syncVisualViewportHeight);
-    window.visualViewport?.addEventListener('scroll', syncVisualViewportHeight);
-    window.addEventListener('resize', syncVisualViewportHeight);
+    const scheduleHeight = frameTask(syncVisualViewportHeight);
+    window.visualViewport?.addEventListener('resize', scheduleHeight);
+    window.addEventListener('resize', scheduleHeight);
     syncVisualViewportHeight();
 
     const recordAction = (action) => {
@@ -1333,6 +1344,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             try {
                                 invalidateCache('moodboard_');
                                 await deleteDoc(doc(db, 'moodboards', board.id));
+                                await removeBoardFrames(board.id, currentUser).catch(err => console.warn('Moodboard frame cleanup failed', err));
                                 showToast('Moodboard deleted.');
                                 loadDashboardBoards();
                             } catch (err) {
@@ -1547,9 +1559,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Open & Realtime Sync of a Moodboard Canvas ---
-    // Give the first images a short head start without preloading the entire board.
-    // Listen on the actual canvas images so native lazy loading stays in control.
     let boardGeneration = 0;
+    let cacheRevision = 0;
+    function cacheBoard(id, data, generation) {
+        const revision = ++cacheRevision;
+        const save = () => {
+            if (generation === boardGeneration && revision === cacheRevision)
+                setCachedData('moodboard_board_' + id, { ...data, id });
+        };
+        if (window.requestIdleCallback) window.requestIdleCallback(save, { timeout: 1200 });
+        else setTimeout(save, 120);
+    }
+
+    // Let the first visible images start before dismissing the loader.
     function finishBoardLoad(generation) {
         const pending = [];
         for (const img of elementsContainer.querySelectorAll('.board-element-image img')) {
@@ -1582,6 +1604,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const openMoodboard = (boardId) => {
         const generation = ++boardGeneration;
+        images.clearFrames();
         cancelElementGesture();
         stopViewportAnimation();
         scheduleViewportPaint.cancel();
@@ -1640,7 +1663,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Update URL with query param ?id= to support all hosting environments
-        const newUrl = boardId.startsWith('local_') ? '/moodboard/' : `/moodboard/?id=${boardId}`;
+        const newUrl = boardId.startsWith('local_') ? '/moodboard/' : `/moodboard/?id=${encodeURIComponent(boardId)}`;
         const boardUrl = new URL(window.zhLocale.path(newUrl), location.origin);
         if (getBoardIdFromUrl() === boardId) {
             for (const [k, v] of new URLSearchParams(location.search)) {
@@ -1706,10 +1729,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 requestAnimationFrame(() => {
                     if (generation !== boardGeneration) return;
                     fitViewToElements(activeBoardData.elements, activeBoardData.drawingPaths, false);
-                    finishBoardLoad(generation);
+                    requestAnimationFrame(() => {
+                        if (generation === boardGeneration) finishBoardLoad(generation);
+                    });
                 });
             }
-            setCachedData(`moodboard_board_${boardId}`, activeBoardData);
+            // Only persist the layout. Defer synchronous storage while interacting.
+            cacheBoard(boardId, data, generation);
         }, (error) => {
             if (generation !== boardGeneration) return;
             console.error("Realtime sync error:", error);
@@ -1721,6 +1747,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const exitBoardToDashboard = async () => {
         boardGeneration++;
+        images.clearFrames();
         moodboardLoader.hide();
         if (activeBoardId && activeBoardData && activeBoardCanEdit) {
             await cleanAndSaveBoard();
@@ -1800,6 +1827,24 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const scheduleViewportPaint = frameTask(updateViewportTransform);
+    // Keep the part of the canvas being edited in view across device rotation.
+    // Ignore height-only changes caused by an on-screen keyboard.
+    let previousSize;
+    new ResizeObserver(([entry]) => {
+        const {width, height} = entry.contentRect;
+        if (!width || !height) return;
+        const old = previousSize;
+        previousSize = { width, height };
+        if (!old || old.width === width || !activeBoardData || isPanning) return;
+        stopViewportAnimation();
+        viewportPanX += (width - old.width) / 2;
+        viewportPanY += (height - old.height) / 2;
+        scheduleViewportPaint();
+    }).observe(canvasViewport);
+    const topBar = document.querySelector('.canvas-top-bar');
+    new ResizeObserver(() => {
+        canvasView.style.setProperty('--mb-below-header', (topBar.offsetTop + topBar.offsetHeight + 8) + 'px');
+    }).observe(topBar);
     let viewportAnimId = null;
     const stopViewportAnimation = () => {
         if (viewportAnimId !== null) cancelAnimationFrame(viewportAnimId);
@@ -1923,7 +1968,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const contentH = Math.max(60, maxY - minY);
 
         // Safe margins accounting for top bar, HUD, and bottom toolbar
-        const padX = Math.max(50, vpWidth * 0.08);
+        const padX = vpWidth < 600 ? Math.max(16, vpWidth * 0.05) : Math.max(50, vpWidth * 0.08);
         const padTop = Math.max(60, vpHeight * 0.12);
         const padBottom = Math.max(80, vpHeight * 0.16);
 
@@ -3078,6 +3123,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const currentIds = new Set(elements.map(it => String(it.id)));
         for (const [id, node] of canvasNodes) {
             if (!currentIds.has(id)) {
+                images.remove(node.querySelector('img'));
                 node.remove();
                 canvasNodes.delete(id);
             }
@@ -3115,9 +3161,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 } else if (item.type === 'image') {
                     const img = el.querySelector('img');
-                    if (img && img.getAttribute('src') !== item.content) {
-                        img.src = item.content;
-                    }
+                    if (img) images.set(img, item, activeBoardId);
                 }
                 return;
             }
@@ -3137,7 +3181,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 el.classList.add('board-element-image');
                 el.innerHTML = `
                     <div class="img-inner" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden;">
-                        <img src="${escapeHtml(item.content)}" alt="Moodboard image" style="width:100%; height:100%; object-fit:contain; pointer-events:none; display:block;" loading="lazy" decoding="async">
+                        <img alt="Moodboard image" style="width:100%; height:100%; object-fit:contain; pointer-events:none; display:block;" decoding="async">
                     </div>
                 `;
             } else if (item.type === 'text') {
@@ -3233,6 +3277,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             elementsContainer.appendChild(el);
             canvasNodes.set(el.dataset.id, el);
+            if (item.type === 'image') images.set(el.querySelector('img'), item, activeBoardId);
         });
 
         // Also update selection visuals & bounding box
@@ -4050,7 +4095,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Load Photoshoots with Role Permissions
+    let pageObserver, pickerRevision = 0;
     const loadPhotoshootPicker = async () => {
+        const revision = ++pickerRevision;
+        pageObserver?.disconnect();
+        photoshootCategoryFilter.onchange = null;
         pickerPhotosGrid.innerHTML = '<div style="color: var(--mb-text-muted); grid-column: 1/-1; text-align: center; padding: 2rem;">Loading photoshoot library...</div>';
         photoshootCategoryFilter.innerHTML = '<option value="all">All Photoshoots</option>';
 
@@ -4061,6 +4110,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 galleryDocuments('single_shots', currentIsAdmin),
                 pickerSets(currentIsAdmin)
             ]);
+            if (revision !== pickerRevision) return;
             singleSnap.forEach(docSnap => {
                 const data = docSnap.data();
                 if (data.url) {
@@ -4116,13 +4166,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Render Photos
             const renderPickerGrid = (filtered) => {
+                pageObserver?.disconnect();
+                pickerPhotosGrid.replaceChildren();
                 if (filtered.length === 0) {
                     pickerPhotosGrid.innerHTML = '<div style="color: var(--mb-text-muted); grid-column: 1/-1; text-align: center; padding: 2rem;">No photos match the filter.</div>';
                     return;
                 }
 
-                const cards = document.createDocumentFragment();
-                for (const photo of filtered) {
+                let offset = 0;
+                function nextPage() {
+                    if (revision !== pickerRevision || offset >= filtered.length) return;
+                    pageObserver?.disconnect();
+                    const cards = document.createDocumentFragment();
+                    const slice = filtered.slice(offset, offset + 36);
+                    offset += slice.length;
+                    for (const photo of slice) cards.appendChild(photoCard(photo));
+                    pickerPhotosGrid.appendChild(cards);
+                    if (offset < filtered.length) pageObserver.observe(pickerPhotosGrid.lastElementChild);
+                }
+                function photoCard(photo) {
                     const card = document.createElement('div');
                     card.className = 'picker-photo-card';
                     card.dataset.url = photo.url;
@@ -4141,9 +4203,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         badge.textContent = 'Archived';
                         card.appendChild(badge);
                     }
-                    cards.appendChild(card);
+                    return card;
                 }
-                pickerPhotosGrid.replaceChildren(cards);
+                pageObserver = new IntersectionObserver(entries => {
+                    if (entries.some(entry => entry.isIntersecting && entry.target === pickerPhotosGrid.lastElementChild)) nextPage();
+                }, {root: pickerPhotosGrid, rootMargin: '320px'});
+                nextPage();
             };
 
             renderPickerGrid(allPhotos);
@@ -4156,6 +4221,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
         } catch (err) {
+            if (revision !== pickerRevision) return;
             console.error("Error loading photoshoot images:", err);
             pickerPhotosGrid.innerHTML = '<div style="color: var(--mb-danger); grid-column: 1/-1; text-align: center;">Error loading photos.</div>';
         }
@@ -4906,6 +4972,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const cleanAndSaveBoard = async () => {
         if (!activeBoardId || !activeBoardData) return;
         if (!activeBoardCanEdit) return;
+        // A read-only visit or a second lifecycle event must never write an old
+        // layout over a newly added pose or a collaborator's work.
+        if (saveTimeout === null) return;
+        clearTimeout(saveTimeout);
+        saveTimeout = null;
         // Clean out any empty strokes (< 2 points) or invalid drawings
         if (activeBoardData.drawingPaths) {
             activeBoardData.drawingPaths = activeBoardData.drawingPaths.filter(
@@ -4920,6 +4991,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const boardRef = doc(db, 'moodboards', activeBoardId);
             const updatePayload = {
                 elements: activeBoardData.elements || [],
+                poseFrameIds: (activeBoardData.elements || []).filter(it => it.type === 'image' && it.poseFrame).map(it => it.poseFrame),
                 drawingPaths: activeBoardData.drawingPaths || [],
                 groups: activeBoardData.groups || [],
                 updatedAt: new Date().toISOString()
@@ -4934,11 +5006,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    window.addEventListener('beforeunload', () => {
-        cleanAndSaveBoard();
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) cleanAndSaveBoard();
     });
     window.addEventListener('pagehide', () => {
+        images.clearFrames();
         cleanAndSaveBoard();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && activeBoardData) renderCanvasElements(activeBoardData.elements);
     });
 
     const queueSaveBoard = async () => {
@@ -4968,9 +5044,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const initialBoardId = getBoardIdFromUrl();
     if (initialBoardId) {
         moodboardLoader.show({ status: 'Connecting to atelier workspace...', initialProgress: 15 });
-        setTimeout(() => {
-            if (!activeBoardId) openMoodboard(initialBoardId);
-        }, 80);
+        // onAuthStateChanged opens it once the role is resolved. An early cached
+        // private snapshot can otherwise redirect an admin on a slow phone.
     } else {
         moodboardLoader.hide();
     }
