@@ -2680,6 +2680,27 @@ select.form-input option:hover {
 .board-element-image img:not([src]) { visibility: hidden; }
 .board-element-image .img-inner { contain: paint; }
 .photos-grid-picker { overscroll-behavior: contain; }
+/* Leave the editor tools and language control usable on a first visit. */
+@media (max-width: 1120px) {
+    body.inside-board:not(.is-viewer-mode) .cookie-consent-container {
+        --board-notice-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+        bottom: var(--board-notice-bottom);
+    }
+    body.inside-board:not(.is-viewer-mode) .cookie-consent-card {
+        max-height: calc(100dvh - var(--board-notice-bottom) - 12px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+    }
+}
+@media (max-width: 768px) {
+    body.inside-board:not(.is-viewer-mode) .cookie-consent-container {
+        --board-notice-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+    }
+    body.inside-board:not(.is-viewer-mode):has(.cookie-consent-container.show) [data-language-picker] {
+        bottom: calc(85px + env(safe-area-inset-bottom, 0px));
+    }
+}
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) and (max-height: 550px) {
     /* Keep canvas controls inexpensive to composite while the world moves. */
     .canvas-view :is(.board-meta-bar,.top-history-btns,.floating-toolbar,.hud-controls,
