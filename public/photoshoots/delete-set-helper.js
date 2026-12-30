@@ -162,10 +162,11 @@ export async function editSetTags(id, field, value) {
     if (field === 'categoryName') {
         const name = value.trim() || id;
         const others = entries.filter(item => item !== entry);
-        return commit(new Map([[entry, { ...entry.data, categoryName: name }]]), [], data => {
+        await commit(new Map([[entry, { ...entry.data, categoryName: name }]]), [], data => {
             const { categories = [] } = updateTags(data, [], others, entry);
             return { categories: [...categories, { id, name }] };
         });
+        return name;
     }
     const next = { ...entry.data, [field]: tags(value).join(' & ') };
     const remaining = entries.map(item => item === entry ? { ...entry, data: next } : item);
@@ -174,4 +175,5 @@ export async function editSetTags(id, field, value) {
         const patch = updateTags(data, [{ [field]: entry.data[field] }], remaining);
         return { [key]: tags([...(patch[key] || data[key] || []), next[field]]) };
     });
+    return next[field];
 }

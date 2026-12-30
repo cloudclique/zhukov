@@ -1,6 +1,6 @@
-import { retryPendingDeletes } from '/photoshoots/delete-set-helper.e094024888c8.js?v=3';
+import { retryPendingDeletes } from '/photoshoots/delete-set-helper.38c31c22607c.js?v=3';
 import { tags, tagEditor } from '/photoshoots/tags.867051b45c7b.js?v=1';
-import { coverPicker, uploadCover, checkCoverChange, retireCover } from "/photoshoots/set-cover.66f22850cf1d.js?v=2";
+import { coverPicker, uploadCover, checkCoverChange, retireCover } from "/photoshoots/set-cover.45a1edc385bb.js?v=2";
 import { prices } from "../collection-shop.js?v=3";
 import { saveOrder } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";

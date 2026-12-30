@@ -2,7 +2,7 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth
 import { doc, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db } from '../firebase-config.js';
 import { invalidateCache } from '../site-cache.js';
-import { retireUnusedCover } from '/photoshoots/delete-set-helper.e094024888c8.js?v=3';
+import { retireUnusedCover } from '/photoshoots/delete-set-helper.38c31c22607c.js?v=3';
 import { collectionApi } from '../collection-shop.js?v=3';
 
 const tr = value => window.zhLocale.text(value);
@@ -120,7 +120,7 @@ export async function retireCover(previous, next, urls) {
     await retireUnusedCover(previous);
 }
 
-export function editCover(container, id, data, reload) {
+export function editCover(container, id, data) {
     const action = button(data.setCoverUrl ? tr('Change set cover') : tr('Add set cover'), () => {
         const dialog = document.createElement('dialog');
         dialog.className = 'media-modal cover-editor';
@@ -145,7 +145,8 @@ export function editCover(container, id, data, reload) {
                 for (const key of ['photoshoots', 'archived', 'gallery']) invalidateCache(key);
                 dialog.close();
                 retireCover(previous.setCoverUrl, url, previous.urls).catch(console.warn);
-                reload();
+                data.setCoverUrl = url;
+                action.textContent = tr('Change set cover');
             } catch (error) {
                 dialog.inert = false;
                 status.textContent = error.message || tr('Private upload failed.');

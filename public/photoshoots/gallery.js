@@ -116,7 +116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Initial load already started with the cached role. Refresh on a role change,
         // a subsequent sign-in/out, or a read that failed before auth was ready.
         if (categoryId && (!initial || previousAdmin !== isAdmin || loadFailed)) {
-            loadGallery({ skipIfUnchanged: true });
+            loadGallery({ skipIfUnchanged: true, keepPublic: !previousAdmin && isAdmin });
         }
     });
 
@@ -309,16 +309,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 1. Instant Cache Render (0ms delay on repeat visits)
         if (displayedKey !== cacheKey) {
-            // Never retain an admin or archived view while permissions change.
-            headerContainer.replaceChildren();
-            headerContainer.style.minHeight = '';
-            gridContainer.replaceChildren();
-            gridContainer.style.height = '';
+            // Public previews can stay during sign-in. Drop privileged views immediately.
+            if (!opts.keepPublic) {
+                headerContainer.replaceChildren();
+                headerContainer.style.minHeight = '';
+                gridContainer.replaceChildren();
+                gridContainer.style.height = '';
+            }
             displayedKey = cacheKey;
             lastRenderSignature = null;
         }
         const cached = getCachedData(cacheKey);
-        const previewImages = new Map();
         loadingState.style.display = 'none';
         if (cached && Array.isArray(cached.urls) && !gridContainer.querySelector('.masonry-item')) {
             if (cached.headerWidth === window.innerWidth && Number.isFinite(cached.headerHeight)) {
@@ -358,7 +359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     else wrapper.classList.add('img-loaded');
                 };
                 const src = cached.previewThumbs?.[idx] || derivedThumb;
-                previewImages.set(u, { img, src });
+                img.thumbnailSource = src;
                 setPhotoSource(img, src);
                 wrapper.addEventListener('click', () => openLightbox(img, cached.categoryName || 'GALLERY', categoryId, ''));
                 wrapper.appendChild(img);
@@ -371,7 +372,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             let categoryName = "Photoshoot";
             let metaInfo = "";
             let description = "";
-            let currentModelName = "";
             let urls = [];
             let allLoadedUrls = [];
             let setData;
@@ -462,18 +462,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     description = data.description || '';
 
                     const modelName = data.modelName || 'Unknown';
-                    currentModelName = modelName;
                     const theme = data.theme || 'None';
                     const dateStr = data.date ? new Date(data.date).toLocaleDateString(window.zhLocale.tag) : 'No Date';
-
-                    const validSetModel = (modelName && modelName.toLowerCase() !== 'unknown' && modelName.toLowerCase() !== 'mixed' && modelName !== '/') ? modelName.trim() : '';
-                    if (validSetModel && data.urls && Array.isArray(data.urls)) {
-                        data.urls.forEach(u => {
-                            if (!photoModelMap.has(u)) {
-                                photoModelMap.set(u, validSetModel);
-                            }
-                        });
-                    }
 
                     if (data.aspectRatios && typeof data.aspectRatios === 'object') {
                         Object.entries(data.aspectRatios).forEach(([u, r]) => {
@@ -617,8 +607,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             };
 
-            const editor = isAdmin && setData && !/^moodboard_images$/i.test(categoryId)
-                ? (await import('./collection-admin.js?v=3')).collectionEditor(categoryId, setData, loadGallery) : null;
+            // Resolve lazy admin code before replacing any visible header content.
+            const [adminTools, coverTools] = isAdmin && setData && !/^moodboard_images$/i.test(categoryId)
+                ? await Promise.all([import('./collection-admin.js?v=4'), import('./set-cover.js?v=2')]) : [];
+            const editor = adminTools?.collectionEditor(categoryId, setData, loadGallery);
             if (currentReqId !== loadGalleryReqId) return;
             // Each render owns its own selection and button listeners.
             document.getElementById('gallery-bulk-actions-bar')?.remove();
@@ -1253,12 +1245,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             tools.className = 'gallery-commerce';
             if (editor) {
                 editor.editPrice(tools);
-                const { editCover } = await import('./set-cover.js?v=2');
-                if (currentReqId !== loadGalleryReqId) return;
-                editCover(tools, categoryId, setData, loadGallery);
+                coverTools.editCover(tools, categoryId, setData);
             } else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
             if (!/^moodboard_images$/i.test(categoryId)) {
-                addSetDownload(tools, categoryId, categoryName, () => currentUrls);
+                addSetDownload(tools, categoryId, () => categoryName, () => currentUrls);
             }
             headerContainer.append(tools);
 
@@ -1277,7 +1267,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                         const fieldName = el.getAttribute('data-field');
                         const isDescription = fieldName === 'description';
-                        const currentRaw = el.getAttribute('data-raw') !== null ? el.getAttribute('data-raw') : el.innerText;
+                        const user = auth.currentUser;
+                        const currentRaw = fieldName === 'date' ? String(setData.date || '').slice(0, 10)
+                            : el.dataset.raw ?? setData?.[fieldName] ?? '';
 
                         let input;
                         if (isDescription) {
@@ -1285,84 +1277,88 @@ document.addEventListener('DOMContentLoaded', async () => {
                             input.value = currentRaw;
                             input.rows = 3;
                             input.placeholder = "Enter description and links (e.g. https://instagram.com/...)";
-                            input.style.width = '100%';
-                            input.style.maxWidth = '600px';
-                            input.style.display = 'block';
-                            input.style.margin = '0 auto';
                             input.style.resize = 'vertical';
                         } else {
                             input = document.createElement('input');
                             input.type = fieldName === 'date' ? 'date' : 'text';
-                            if (fieldName !== 'date') input.value = currentRaw;
+                            input.value = currentRaw;
                         }
 
-                        input.style.padding = '6px 10px';
-                        input.style.fontSize = 'inherit';
-                        input.style.fontFamily = 'inherit';
-                        input.style.color = '#fff';
-                        input.style.background = '#1e293b';
-                        input.style.border = '1px solid #60a5fa';
-                        input.style.borderRadius = '6px';
-                        input.style.outline = 'none';
-
-                        el.innerHTML = '';
+                        // Overlay the editor so its padding and height never push the photos down.
+                        const rect = el.getBoundingClientRect();
+                        const width = Math.min(document.documentElement.clientWidth - 32,
+                            Math.max(rect.width, isDescription ? 480 : fieldName === 'categoryName' ? 320 : 190));
+                        input.style.width = width + 'px';
+                        input.style.left = Math.min(0, document.documentElement.clientWidth - rect.left - width - 16) + 'px';
+                        el.classList.add('is-editing');
                         el.appendChild(input);
-                        input.focus();
+                        input.focus({ preventScroll: true });
 
+                        const closeEditor = () => {
+                            input.removeEventListener('blur', saveChange);
+                            input.remove();
+                            el.classList.remove('is-editing');
+                        };
                         const saveChange = async () => {
-                            if (input.dataset.saving) return;
-                            input.dataset.saving = "true";
-
-                            let newVal = input.value.trim();
-                            let hasChanged = false;
-
-                            if (fieldName === 'date') {
-                                if (newVal) hasChanged = true;
-                            } else {
-                                if (newVal !== currentRaw) hasChanged = true;
-                            }
-
-                            if (!hasChanged) {
-                                loadGallery();
+                            const newVal = input.value.trim();
+                            if (newVal === currentRaw || (fieldName === 'date' && !newVal) ||
+                                !el.isConnected || !isAdmin || !user || user !== auth.currentUser) {
+                                closeEditor();
                                 return;
                             }
 
+                            input.readOnly = true;
                             try {
+                                let value;
                                 if (categoryId === 'single-shots') {
-                                    if (fieldName === 'categoryName') {
-                                        const finalName = newVal || 'Single Shots';
-                                        invalidateCache('photoshoots');
-                                        invalidateCache('gallery');
-                                        await saveOrder({ categoryName: finalName, name: finalName });
-                                        loadGallery();
-                                    }
-                                    return;
-                                }
-
-                                if (['modelName', 'theme', 'categoryName'].includes(fieldName)) {
-                                    await editSetTags(categoryId, fieldName, newVal);
+                                    value = newVal || 'Single Shots';
+                                    await saveOrder({ categoryName: value, name: value });
+                                    invalidateCache('photoshoots');
+                                    invalidateCache('gallery');
+                                } else if (['modelName', 'theme', 'categoryName'].includes(fieldName)) {
+                                    value = await editSetTags(categoryId, fieldName, newVal);
                                 } else {
-                                    const value = fieldName === 'date' ? new Date(newVal).toISOString() : newVal;
+                                    value = fieldName === 'date' ? new Date(newVal).toISOString() : newVal;
                                     await updateDoc(doc(db, 'photo_sets', categoryId), { [fieldName]: value });
                                     invalidateCache();
                                 }
-                                loadGallery(); // Reload to reflect changes globally
+
+                                // A field edit cannot change membership, ordering or image access.
+                                if (!el.isConnected || !isAdmin || user !== auth.currentUser) return;
+                                lastRenderSignature = null;
+                                if (setData) setData[fieldName] = value;
+                                if (fieldName === 'categoryName') categoryName = value;
+                                if (fieldName === 'modelName') {
+                                    gridContainer.querySelectorAll('img.masonry-img').forEach(img => {
+                                        img.dataset.model = value;
+                                    });
+                                }
+                                el.dataset.raw = value;
+                                if (isDescription) {
+                                    el.innerHTML = formatDescription(value) ||
+                                        '<span class="desc-placeholder">+ Add description & links...</span>';
+                                } else if (fieldName === 'date') {
+                                    el.textContent = new Date(value).toLocaleDateString(window.zhLocale.tag);
+                                } else {
+                                    el.textContent = value || (fieldName === 'modelName' ? 'Unknown' : 'None');
+                                }
                             } catch (e) {
                                 console.error("Error updating field:", e);
                                 alert("Failed to update.");
-                                loadGallery();
+                            } finally {
+                                closeEditor();
                             }
                         };
 
-                        input.addEventListener('blur', saveChange);
+                        input.addEventListener('blur', saveChange, { once: true });
                         input.addEventListener('keydown', (e) => {
-                            if (e.key === 'Enter' && !isDescription) {
-                                input.blur();
-                            } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && isDescription) {
+                            if (e.isComposing || input.readOnly) return;
+                            if (e.key === 'Enter' && (!isDescription || e.ctrlKey || e.metaKey)) {
+                                e.preventDefault();
                                 input.blur();
                             } else if (e.key === 'Escape') {
-                                input.dataset.saving = "true"; // Prevent blur trigger
-                                loadGallery();
+                                e.preventDefault();
+                                closeEditor();
                             }
                         });
                     });
@@ -1768,7 +1764,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const grid = document.createDocumentFragment();
                 if (currentUrls.length === 0) {
                     gridContainer.innerHTML = `<div style="text-align: center; color: #94a3b8; width: 100%;">No photos in this set.</div>`;
-                    previewImages.clear();
                     return;
                 }
 
@@ -1798,6 +1793,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     gridContainer.classList.remove('ratio-1-1');
                 }
 
+                // Keep decoded thumbnails through a cache refresh, reorder or access edit.
+                // Match both URLs so a lock or thumbnail change still replaces the source.
+                const images = new Map(Array.from(gridContainer.querySelectorAll('img.masonry-img'),
+                    img => [img.dataset.fullUrl, img]));
                 currentUrls.forEach((url, index) => {
                     const wrapper = document.createElement('div');
                     wrapper.className = `masonry-item img-container ${selectedPhotoUrls.has(url) ? 'is-selected' : ''}`;
@@ -1807,26 +1806,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const thumbUrl = photoThumbMap.get(url) || null;
                     const displaySrc = thumbUrl || url;
 
-                    // Keep the preview's decoded pixels or in-flight request when the
-                    // fresh document confirms the same image and thumbnail.
-                    const preview = previewImages.get(url);
-                    const reuse = preview && preview.src === displaySrc;
-                    const img = reuse ? preview.img : document.createElement('img');
-                    previewImages.delete(url);
-                    img.className = 'masonry-img';
-                    img.dataset.fullUrl = url;
-                    if (reuse) {
-                        img.onload = img.onerror = null;
-                        if (isPriority) img.loading = 'eager';
-                    } else {
+                    const existing = images.get(url);
+                    images.delete(url);
+                    const reuse = existing && existing.thumbnailSource === displaySrc;
+                    const img = reuse ? existing : document.createElement('img');
+                    if (!reuse) {
+                        img.className = 'masonry-img';
+                        img.dataset.fullUrl = url;
+                        img.thumbnailSource = displaySrc;
                         prepareThumbnail(img, displaySrc, isPriority);
+                    } else if (isPriority) {
+                        img.loading = 'eager';
+                        if (img.dataset.src) {
+                            delete img.dataset.src;
+                            setPhotoSource(img, displaySrc);
+                        }
                     }
 
-                    const handleImageReady = () => imageReady(wrapper, img);
-                    img.addEventListener('load', handleImageReady);
-                    if (img.complete) handleImageReady();
+                    img.onload = () => imageReady(wrapper, img);
+                    if (img.complete) imageReady(wrapper, img);
 
-                    img.addEventListener('error', () => {
+                    img.onerror = () => {
                         if (img.src && !img.src.startsWith('data:image/svg+xml')) {
                             if (img.src !== url) {
                                 setPhotoSource(img, url);
@@ -1834,14 +1834,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                             }
                             wrapper.classList.add('img-loaded');
                         }
-                    });
+                    };
 
-                    const specificModel = (categoryId === 'single-shots')
-                        ? (photoModelMap.get(url) || '')
-                        : (photoModelMap.get(url) || ((currentModelName && currentModelName.toLowerCase() !== 'unknown' && currentModelName.toLowerCase() !== 'mixed') ? currentModelName : ''));
-                    if (specificModel) {
-                        img.dataset.model = specificModel;
-                    }
+                    img.dataset.model = (categoryId === 'single-shots'
+                        ? photoModelMap.get(url) : setData.modelName) || '';
 
                     // Tap & Click handler for Lightbox or Selection
                     let touchMoved = false;
@@ -1861,7 +1857,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             togglePhotoSelection(url);
                             return;
                         }
-                        openLightbox(img, categoryName || 'GALLERY', categoryId, specificModel);
+                        openLightbox(img, categoryName || 'GALLERY', categoryId, img.dataset.model);
                     };
 
                     wrapper.addEventListener('click', triggerLightbox);
@@ -2074,7 +2070,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 gridContainer.replaceChildren(grid);
-                previewImages.clear();
                 layoutMasonry();
                 gridContainer.querySelectorAll('img.masonry-img[data-src]').forEach(img => {
                     galleryViewportObserver.observe(img.parentElement);

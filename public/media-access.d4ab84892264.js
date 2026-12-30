@@ -573,7 +573,7 @@ function downloadable(url, setId) {
     return null;
 }
 
-export function addSetDownload(parent, setId, title, getUrls) {
+export function addSetDownload(parent, setId, getTitle, getUrls) {
     const start = document.createElement('button');
     start.type = 'button';
     start.className = 'set-download';
@@ -632,7 +632,7 @@ export function addSetDownload(parent, setId, title, getUrls) {
             }
             if (signal.aborted || auth.currentUser !== user) return;
             if (!saved) return await promptUser(tr('No photos available for download'), []);
-            const name = String(title || 'collection').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60);
+            const name = String((typeof getTitle === 'function' ? getTitle() : getTitle) || 'collection').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60);
             saveFile(archive.finish(), 'zhukov-' + name + '.zip');
             confirmDownload(delivery);
             if (saved !== available.length)

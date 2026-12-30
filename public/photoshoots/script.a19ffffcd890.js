@@ -1,5 +1,5 @@
-import { createFlowSelection, setPhotoSource } from "/media-access.f8abc9cfdd29.js?v=5";
-import { setCards } from "/photoshoots/set-cards.7ac3019461e6.js?v=1";
+import { createFlowSelection, setPhotoSource } from "/media-access.d4ab84892264.js?v=5";
+import { setCards } from "/photoshoots/set-cards.ed3a9a7c3f4f.js?v=1";
 import { freeFirst } from "../collection-shop.js?v=3";
 import { galleryDocuments, readOrder, positions } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
@@ -9,8 +9,8 @@ import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
 import { setupCollection } from "/photoshoots/collection.477fc7f07fda.js?v=5";
-import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.83a5bc9af003.js?v=2";
-import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes } from "/photoshoots/delete-set-helper.e094024888c8.js?v=3";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.82643d5d818c.js?v=2";
+import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes } from "/photoshoots/delete-set-helper.38c31c22607c.js?v=3";
 
 // --- CONFIGURATION ---
 // Change this number to control how many images per photoshoot set are shown in Flow Mode:
@@ -75,7 +75,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Admin Archived Toggle UI
     const adminArchivedSlot = document.getElementById('admin-archived-toggle-slot');
     const adminArchivedToggleBtn = document.getElementById('admin-archived-toggle-btn');
-    if (adminArchivedSlot && isAdmin) {
+    // A previous session is only a layout hint. Data and actions still require
+    // the verified role, even when the archived toggle needs a second row.
+    let reserveTools = false;
+    try {
+        reserveTools = localStorage.getItem('zhukov_is_admin') === 'true';
+    } catch { /* Storage is optional for the layout hint. */ }
+    if (adminArchivedSlot && reserveTools) {
+        adminArchivedSlot.style.visibility = 'hidden';
         adminArchivedSlot.style.display = 'inline-flex';
     }
 
@@ -106,8 +113,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const adminChanged = (isAdmin !== newIsAdmin);
         isAdmin = newIsAdmin;
+        const hadReservedTools = reserveTools;
+        reserveTools = false;
 
         if (adminArchivedSlot) {
+            adminArchivedSlot.style.visibility = '';
             adminArchivedSlot.style.display = isAdmin ? 'inline-flex' : 'none';
         }
         if (!isAdmin) {
@@ -125,17 +135,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Only reload if admin permission actually changed or initial load has not yet started
         if (adminChanged) {
-            renderFlowView(null);
-            if (!isAdmin) {
+            const keepVisible = isAdmin && !!hasRenderedContent();
+            if (keepVisible) {
+                // Add verified controls to the public cards while the admin read runs.
+                renderCurrentView();
+            } else if (!isAdmin) {
+                renderFlowView(null);
                 categoriesData = [];
                 flowContainer.replaceChildren();
                 categoriesContainer.replaceChildren();
                 photoModelMap.clear();
                 photoThumbMap.clear();
             }
-            await loadPhotos();
+            await loadPhotos({ skipCache: keepVisible });
         } else if (!hasInitialLoadStarted) {
             await runInitialLoad();
+        } else if (hadReservedTools && hasRenderedContent()) {
+            renderCurrentView();
         }
     });
 
@@ -376,12 +392,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         return initialLoadPromise;
     };
 
-    const loadPhotos = async () => {
+    const loadPhotos = async ({ skipCache = false } = {}) => {
         const currentReqId = ++loadPhotosReqId;
         const cacheKey = `photoshoots_list_v2_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
         // 1. Instant SWR Render from Local Memory / Storage
-        const cached = getCachedData(cacheKey);
+        const cached = !skipCache && getCachedData(cacheKey);
         if (cached && Array.isArray(cached) && cached.length > 0) {
             categoriesData = sortCategoryArray([...cached]);
             categoriesData.forEach(cat => {
@@ -438,6 +454,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Sort by custom order or newest to oldest
             const orderMap = await positions(orderDoc, singleItems, isAdmin);
+            if (currentReqId !== loadPhotosReqId) return;
 
             singleItems.sort((a, b) => {
                 const idxA = orderMap.has(a.url) ? orderMap.get(a.url) : -1;
@@ -731,6 +748,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const img = document.createElement('img');
         img.className = 'masonry-img';
         img.dataset.fullUrl = url;
+        img.thumbnailSource = displaySrc;
         prepareThumbnail(img, displaySrc, isPriority);
         img.alt = cat.categoryName || 'Editorial Photo';
 
@@ -850,10 +868,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const img = wrapper.querySelector('img.masonry-img');
         if (img) {
             const targetThumb = getThumbnailUrl(url, cat);
-            if (targetThumb && img.dataset.src && img.dataset.src !== targetThumb) {
-                img.dataset.src = targetThumb;
-            } else if (targetThumb && img.src && !img.src.startsWith('data:') && img.src !== targetThumb) {
-                setPhotoSource(img, targetThumb);
+            if (targetThumb && img.thumbnailSource !== targetThumb) {
+                img.thumbnailSource = targetThumb;
+                if (img.dataset.src) img.dataset.src = targetThumb;
+                else setPhotoSource(img, targetThumb);
             }
         }
 
@@ -975,6 +993,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         noResults.style.display = sets.length ? 'none' : 'block';
         setCards(categoriesContainer, sets, {
             admin: isAdmin,
+            reserveTools,
             onArchive: archiveCategory,
             onDelete: cat => deleteCategory(cat.categoryId),
             onDeletePhoto: deletePhoto,
