@@ -2,6 +2,8 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signO
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
 import { picture, references } from '/poses/references.8ae173b72d09.js?v=3';
+import { boardChoices, placePose } from '/moodboard/pose-frames.f42c8892a6ae.js?v=1';
+import { invalidateCache } from '../site-cache.js';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
@@ -9,6 +11,9 @@ const tr=text=>window.zhLocale.text(text);
 const viewer=el('pose-viewer'), grid=el('study-grid');
 const library=el('library'), status=el('pose-status');
 const stage=el('pose-stage');
+const picker=el('board-picker'),target=el('target-board'),createTitle=el('create-title');
+const addPose=el('add-pose'),confirmPlace=el('confirm-place'),openTarget=el('open-target');
+let selection=null;
 const guide=el('pose-guide'),multi=el('multiple-angles'),slider=el('pose-angle');
 let angle=0,displayed=0,drag=null;
 const categoryLabels={
@@ -48,6 +53,7 @@ function setStatus(text){
 }
 function deny(updateHeader=true){
     session?.abort();stopSaves?.();stopSaves=null;
+    clearPicker();
     viewer.close();clearGrid();
     resetViewer();
     saved.clear();
@@ -235,6 +241,7 @@ async function paint(target,item,detail=false,position=0,keep=false){
     const needed=()=>!signal.aborted && target.isConnected && target.dataset.file===key &&
         (!detail || (viewer.open && active===item));
     target.setAttribute('aria-busy','true');
+    if(detail)addPose.disabled=true;
     try{
         const src=await source.image(item,needed,detail,position);
         if(!src||!needed())return;
@@ -242,6 +249,7 @@ async function paint(target,item,detail=false,position=0,keep=false){
         if(detail)await frame.firstChild.decode();
         if(!needed())return;
         target.replaceChildren(frame);
+        if(detail)addPose.disabled=false;
         if(detail&&item.views){
             displayed=position;
             el('angle-error').hidden=true;
@@ -400,6 +408,7 @@ function show(item){
     if(!viewer.open)viewer.showModal();
     viewer.scrollTop=0;
     stage.hidden=!!item.idea;
+    addPose.hidden=!!item.idea;
     if(item.idea){
         delete stage.dataset.file;
         stage.replaceChildren();
@@ -414,6 +423,7 @@ function move(step){
 el('previous-pose').onclick=()=>move(-1);
 el('next-pose').onclick=()=>move(1);
 el('close-pose').onclick=()=>viewer.close();
+viewer.onclick=e=>{if(e.target===viewer)viewer.close();};
 viewer.onkeydown=e=>{
     if(e.target===slider)return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
@@ -422,6 +432,94 @@ viewer.onkeydown=e=>{
 };
 viewer.onclose=()=>{
     if(viewer.open)return;
+    clearPicker();
     resetViewer();
     if(onlySaved)filter(grid.childElementCount);
+};
+
+function clearPicker(){
+    picker.close();
+    selection=null;
+    target.replaceChildren();
+    createTitle.value='';
+    picker.querySelector('img').removeAttribute('src');
+    picker.querySelector('.picked-pose span').textContent='';
+    el('place-status').textContent=el('sharing-hint').textContent='';
+    openTarget.removeAttribute('href');
+}
+function sharing(){
+    const board=selection?.choices?.find(b=>b.id===target.value);
+    createTitle.required=target.value==='new:';
+    createTitle.hidden=!createTitle.required;
+    el('sharing-hint').textContent=board?.shared?tr('Anyone with the board link can see this angle.'):
+        board?tr('Only people with access to this board can see this angle.'):
+        createTitle.required?tr('This new moodboard will be private.'):'';
+    confirmPlace.disabled=!target.value;
+}
+target.onchange=sharing;
+el('cancel-place').onclick=clearPicker;
+picker.oncancel=e=>{e.preventDefault();clearPicker();};
+picker.onclick=e=>{
+    if(e.target!==picker)return;
+    const r=picker.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)clearPicker();
+};
+addPose.onclick=async()=>{
+    const img=stage.querySelector('img');
+    if(!img?.naturalWidth||!account||active?.idea||addPose.disabled)return;
+    // Capture the decoded frame on screen, never a pending slider position or a batch.
+    const job=selection={user:account,signal:session.signal,src:img.src,ratio:img.naturalWidth/img.naturalHeight};
+    picker.querySelector('img').src=job.src;
+    picker.querySelector('.picked-pose span').textContent=[active.guideTitle,active.title,active.views?el('angle-count').textContent:''].filter(Boolean).join(' · ');
+    openTarget.hidden=true;
+    confirmPlace.hidden=target.hidden=false;
+    confirmPlace.disabled=target.disabled=true;
+    createTitle.hidden=true;
+    createTitle.disabled=false;
+    target.replaceChildren(new Option(tr('Loading moodboards…'),''));
+    picker.showModal();
+    try {
+        const choices=await boardChoices(job.user,job.signal);
+        if(selection!==job)return;
+        job.choices=choices;
+        target.replaceChildren(new Option(tr('Choose a moodboard'),''),new Option(tr('New moodboard'),'new:'));
+        for(const board of choices)target.add(new Option(board.title||tr('Untitled Board'),board.id));
+        if(!choices.length)target.value='new:';
+        target.disabled=false;
+        sharing();
+        target.focus();
+    }catch{
+        if(selection===job){
+            target.hidden=true;
+            el('place-status').textContent=tr('Could not load moodboards. Please try again.');
+        }
+    }
+};
+el('place-pose').onsubmit=async e=>{
+    e.preventDefault();
+    const job=selection;
+    if(!job||confirmPlace.disabled||account!==job.user||account!==auth.currentUser)return;
+    const board=job.choices.find(b=>b.id===target.value),title=createTitle.value.trim();
+    if(!board&&(!title||target.value!=='new:')){createTitle.focus();return;}
+    confirmPlace.disabled=target.disabled=createTitle.disabled=true;
+    el('place-status').textContent=tr('Saving…');
+    try{
+        const id=await placePose({...job,board,title});
+        invalidateCache('moodboard_dashboard_');
+        invalidateCache('moodboard_board_'+id);
+        if(selection!==job)return;
+        confirmPlace.hidden=target.hidden=createTitle.hidden=true;
+        el('sharing-hint').textContent='';
+        el('place-status').textContent=tr('Pose added to moodboard.');
+        openTarget.href=window.zhLocale.path('/moodboard/?id='+encodeURIComponent(id));
+        openTarget.hidden=false;
+        openTarget.focus();
+    }catch{
+        if(selection===job){
+            el('place-status').textContent=tr('Could not add the pose. Reopen the board list and try again.');
+            confirmPlace.disabled=false;
+        }
+    }finally{
+        if(selection===job)target.disabled=createTitle.disabled=false;
+    }
 };

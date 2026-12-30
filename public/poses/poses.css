@@ -57,26 +57,65 @@
 #studies :is(.heart,.viewer-toolbar button):hover {color:var(--accent)}
 #studies #more-studies {display:block;padding:13px 22px;margin:2.5rem auto;border:1px solid var(--ink)}
 #pose-error {position:fixed;left:50%;bottom:16px;translate:-50% 0;background:#191817;color:white;z-index:50000;padding:14px}
-#pose-viewer {width:min(92vw,760px);max-width:100vw;max-height:94dvh;padding:0;border:0;margin:auto;background:white;color:var(--ink);overscroll-behavior:contain}
-#pose-viewer::backdrop {background:#19161599}
+#pose-viewer,#board-picker {border:0;margin:auto;overscroll-behavior:contain;color:var(--ink)}
+#pose-viewer {width:100%;height:100dvh;max-height:100dvh;max-width:100%;background:transparent;padding:max(8px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;cursor:zoom-out}
+#pose-viewer[open] {display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px}
+#pose-viewer::backdrop {background:#000c;backdrop-filter:blur(20px)}
 body:has(#pose-viewer[open]) {overflow:hidden}
-.viewer-toolbar {gap:6px;padding:4px 10px}
-#studies .viewer-toolbar button {font-size:1.5rem}
+#pose-viewer>* {cursor:auto;flex:none}
+.viewer-toolbar {color:#fff;gap:6px;width:min(100%,560px)}
+#studies .viewer-toolbar button {font-size:1.55rem;border-radius:50%;width:44px;height:44px;color:white}
+#studies .viewer-toolbar button:hover {background:#fff2}
 #studies #save-pose {margin-left:auto}
-#pose-stage {height:clamp(210px,65dvh,880px)}
-#pose-stage.has-angles {touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;height:clamp(150px,94dvh - 198px,820px)}
+#studies #save-pose svg {width:21px;height:21px}
+#studies #save-pose[aria-pressed=true] svg {fill:#ff7979;color:#ff7979}
+#studies #close-pose {font-size:2rem;font-weight:300}
+#study-number {color:#fff}
+.pose-print {--mat:16px;box-sizing:border-box;max-width:100%;padding:var(--mat);border-radius:3px;background:white;box-shadow:0 24px 68px #0008}
+#pose-stage {display:block;container-type:normal;min-width:min(230px,75vw);min-height:60px;border:0;text-align:center;background:white}
+#pose-stage .pose-frame {width:auto;height:auto}
+#pose-stage img {width:auto;height:auto;max-height:min(80dvh,100dvh - 222px);max-width:calc(100vw - 24px - 2*var(--mat));margin:auto}
+#pose-stage.has-angles {touch-action:pan-y pinch-zoom;user-select:none;cursor:grab}
+#pose-stage.has-angles img {max-height:calc(100dvh - 278px)}
 #pose-stage.has-angles:active {cursor:grabbing}
-#angle-controls {display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule);padding:3px 10px}
+#studies #study-name {font:600 .72rem/1.35 Inter,Arial,sans-serif;letter-spacing:.1em;color:#555;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere;max-width:28rem}
+#study-genre {color:#111;font-weight:700}
+#study-cue {margin:12px 0 0;max-width:36rem}
+#study-cue:empty,#study-genre:empty {display:none}
+#angle-controls {display:flex;align-items:center;gap:8px;color:white;width:min(100%,480px)}
 #studies #angle-controls button {display:grid;place-items:center;min-height:44px;min-width:44px}
 #studies #angle-controls svg {width:22px;height:22px}
-#studies #angle-controls button:hover {color:var(--accent)}
-#studies #pose-angle {flex:1;min-width:0;height:40px;margin:0;padding:0;cursor:ew-resize;accent-color:var(--accent)}
+#studies #angle-controls button:hover {background:#fff2;border-radius:50%}
+#studies #pose-angle {flex:1;min-width:0;height:40px;margin:0;padding:0;cursor:ew-resize;accent-color:white}
 #angle-count {font-size:.77rem;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:center;min-width:48px}
-#angle-error {margin:8px;text-align:center;color:var(--accent)}
-.study-info {text-align:center;padding:1.1rem 1rem 1.4rem}
-#study-genre {color:var(--accent);margin-bottom:5px}
-#study-cue {margin:6px 0}
-#study-cue:empty,#study-genre:empty {display:none}
+#angle-error {text-align:center;color:#fff}
+#studies #add-pose {display:flex;align-items:center;gap:8px;color:#111;background:white;border-radius:30px;font:600 .73rem/1.4 Inter,Arial,sans-serif;text-transform:uppercase;letter-spacing:.1em;min-height:44px;padding:8px 24px}
+#board-picker {width:min(92vw,390px);max-height:90dvh;padding:22px;border-radius:4px}
+#board-picker::backdrop {background:#0009}
+#place-pose {display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.picked-pose {display:flex;align-items:center;gap:14px;font-size:.82rem}
+.picked-pose img {width:62px;height:72px;object-fit:contain;background:#f5f4f3}
+#studies #place-pose :is(select,input) {box-sizing:border-box;width:100%;padding:10px;border:1px solid #bbb;font-size:16px;min-height:44px}
+#place-pose p {margin:0;color:#615b57;font-size:.84rem}
+#place-pose p:empty {display:none}
+.picker-actions {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:12px}
+#studies .picker-actions :is(a,button) {font-size:.84rem;padding:12px;min-height:44px;overflow-wrap:anywhere}
+#studies .picker-actions :is(#confirm-place,a) {color:white;background:#171514;text-decoration:none}
+@media(max-width:768px),(max-height:560px){
+    #pose-viewer::backdrop {backdrop-filter:blur(6px)}
+    #pose-viewer[open] {gap:5px}
+    .pose-print {--mat:10px}
+    #studies #study-name {font-size:.65rem}
+    #pose-stage img {max-height:calc(100dvh - 176px)}
+    #pose-stage.has-angles img {max-height:max(95px,100dvh - 224px)}
+}
+@media(max-height:500px) and (min-width:550px){
+    #pose-viewer[open] {display:grid;grid-template-columns:minmax(0,1fr) min(40vw,345px);grid-template-rows:1fr auto 1fr;gap:10px 18px;justify-items:center}
+    .pose-print {grid-row:1/4;grid-column:1;justify-self:end}
+    #pose-stage img,#pose-stage.has-angles img {max-height:calc(100dvh - 100px);max-width:100%}
+    .viewer-toolbar {align-self:end}
+    #studies #add-pose {align-self:start}
+}
 @media(max-width:980px){
     #studies {padding-top:1.4rem}
     .study-layout {display:block;padding-top:1.2rem}
@@ -103,8 +142,6 @@ body:has(#pose-viewer[open]) {overflow:hidden}
     #studies h2 {font-size:1.65rem}
     #studies .study-open strong {font-size:.81rem}
     .study-open small {font-size:.74rem}
-    #pose-viewer {width:96vw}
-    #pose-stage {height:62dvh}
 }
 
 /* Leave the left edge clear for the studio language picker. On phones
