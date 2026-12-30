@@ -444,6 +444,13 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         const isLoggedIn = localStorage.getItem('zhukov_logged_in') === 'true';
         const isAdmin = localStorage.getItem('zhukov_is_admin') === 'true';
         const hasMoodboards = localStorage.getItem('zhukov_has_moodboards') === 'true';
+        // Start Firebase's own persisted session restoration alongside page modules.
+        // The layout hint never supplies credentials or grants access.
+        if (isLoggedIn && document.querySelector('link[rel="modulepreload"][href="/firebase-config.js"]')) {
+            Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js')])
+                .then(([{ app }, { getAuth }]) => getAuth(app))
+                .catch(() => { /* Page initialization can retry normally. */ });
+        }
         if (isLoggedIn) document.documentElement.classList.add('is-logged-in');
         else document.documentElement.classList.remove('is-logged-in');
         if (isAdmin) document.documentElement.classList.add('is-admin');
@@ -978,6 +985,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
                 else moodboardLink.classList.add('hidden');
             }
         } else {
+            try { sessionStorage.removeItem('zhukov_media_hints_v1'); } catch { }
             localStorage.removeItem('zhukov_logged_in');
             localStorage.removeItem('zhukov_is_admin');
             localStorage.removeItem('zhukov_has_moodboards');
@@ -2192,7 +2200,10 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         }
         if (!img.naturalWidth || img.classList.contains('photo-ready')) return;
         img.classList.add('photo-ready');
-        if (animate && !motion.matches && !img.closest('.board-element') && !img.hasAttribute('data-paid-view')) {
+        // Paid images own their transition. This capture listener can run before
+        // their load handler has applied data-paid-view.
+        if (animate && !motion.matches && !img.closest('.board-element') &&
+            !img.matches('[data-paid-view], [src*="/collections/v1/paid/"]')) {
             img.animate?.([{opacity: 0}, {opacity: 1}], {duration: 155, easing: 'ease-out'});
         }
     }
