@@ -65,6 +65,7 @@ async function request(action, item, user, signal, delivery) {
     if (delivery) payload.delivery = delivery.receipt ? 'part' : 'ticket';
     const response = await fetch(api + action, {
         method: 'POST', signal, cache: 'no-store', redirect: 'error',
+        priority: action === 'access' || (action === 'view' && item.priority) ? 'high' : 'auto',
         headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     });
@@ -554,17 +555,13 @@ function publicPreview(path) {
 }
 
 async function showPreview(img, state) {
-    state.previewStarted = true;
     try {
         const sample = await publicPreview(state.path);
-        // Skip the canvas work if the user scrolled past or the photo arrived first.
-        if (locked.get(img) !== state || state.blob) return;
+        if (locked.get(img) !== state) return;
         sample.preview ||= smoothPreview(sample.svg);
         paintPreview(img, state, sample.preview);
     } catch {
-        // Only fall back to the public URL once we know a private view isn't coming.
-        state.previewFailed = true;
-        if (state.denied && locked.get(img) === state && !state.blob) paintPreview(img, state);
+        if (locked.get(img) === state) paintPreview(img, state);
     }
 }
 
@@ -572,7 +569,7 @@ function paintPreview(img, state, preview) {
     function loaded() {
         if (locked.get(img) !== state || img.currentSrc !== (preview || api + state.path) || !img.naturalWidth) return;
         state.cancelLoad();
-        img.dataset.paidView = state.denied || state.lastDenied ? 'locked' : 'preview';
+        img.dataset.paidView = 'locked';
     }
     state.cancelLoad = () => {
         img.removeEventListener('load', loaded);
@@ -596,10 +593,7 @@ function deny(img, state) {
         state = { path: state.path, group: state.group, user: state.user };
         locked.set(img, state);
     }
-    state.denied = true;
-    if (img.dataset.paidView === 'preview') img.dataset.paidView = 'locked';
-    else if (state.previewFailed) paintPreview(img, state);
-    else if (!state.previewStarted) showPreview(img, state);
+    showPreview(img, state);
 }
 
 function authorizedThumb(item, user) {
@@ -628,34 +622,38 @@ async function reveal(img) {
     const state = { path: item.path, group: item.group, flow };
     locked.set(img, state);
 
-    // Start the safe preview even before Firebase resolves. A lightbox with an
-    // authorized thumbnail can go straight to that thumbnail after the check.
-    const thumb = img === image && ready && authorizedThumb(item, auth.currentUser);
-    if (!flow && !thumb) showPreview(img, state);
-    if (!ready) await firstSession;
+    // Start the public sample for likely guests, but choose the first visible
+    // image only after Firebase restores the account. Never flash a blur for
+    // a returning buyer, even on a slow connection.
+    if (!ready) {
+        if (!flow && !document.documentElement.classList.contains('is-logged-in'))
+            publicPreview(item.path).catch(() => {});
+        await firstSession;
+    }
     const user = auth.currentUser;
     state.user = user;
     const current = () => locked.get(img) === state && auth.currentUser === user &&
         img.isConnected && media(img.getAttribute('src'))?.path === item.path;
     if (!current()) return;
+    if (!user || user.isAnonymous) return deny(img, state);
     const hint = hintFor(item, user);
-    state.lastDenied = hint === false;
-    if (state.lastDenied && img.dataset.paidView === 'preview') img.dataset.paidView = 'locked';
+    item.priority = img === image || img.fetchPriority === 'high';
     try {
         const check = access(item, user);
-        // Returning viewers can overlap two independently authorized requests.
-        // Never paint a private byte unless both have succeeded in this session.
-        const earlyView = hint === true && !flow && item.path.endsWith('_thumb.webp')
+        // Hints only affect scheduling. Both the collection and individual
+        // file must still be authorized by the Worker before anything appears.
+        const likelyAllowed = hint === true || (hint === undefined && item.priority &&
+            document.documentElement.classList.contains('is-admin'));
+        const earlyView = !flow && likelyAllowed && item.path.endsWith('_thumb.webp')
             ? privateView(item, user, state).catch(() => null) : null;
+        if (!flow && hint === false) publicPreview(item.path).catch(() => {});
         const permission = await check;
         if (!current()) return;
         if (permission.allowed !== true) return deny(img, state);
-        state.lastDenied = false;
-        if (img.dataset.paidView === 'locked') img.dataset.paidView = 'preview';
         for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
-        // Flow gets a placeholder only after this account's access is confirmed.
-        if (flow) showPreview(img, state);
-        // Fetch the larger view while the lightbox paints its authorized thumbnail.
+        // Flow contains authorized images only. The lightbox can immediately
+        // reuse a thumbnail that is already clear for this same account.
+        const thumb = img === image && authorizedThumb(item, user);
         const [blob] = await Promise.all([
             earlyView || privateView(item, user, state),
             thumb ? displayPrivate(img, state, thumb, current) : undefined

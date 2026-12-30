@@ -513,8 +513,41 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         return 'home';
     }
 
-    // Restore the navigation with the other links. Only Firebase supplies the
-    // account for counts, and the Poses page verifies admin access separately.
+    // Only Firebase identifies the basket owner. The tab can restore a number
+    // during navigation without reading any account's items before sign-in.
+    const badgeKey = 'zhukov_basket_badge_v1';
+    const badgeSession = 'zhukov_basket_session_v1';
+    function clearBasketBadge() {
+        try {
+            localStorage.removeItem(badgeSession);
+            sessionStorage.removeItem(badgeKey);
+        } catch { /* Storage is optional. */ }
+    }
+
+    function basketCount() {
+        if (!basketVisible) return null;
+        let count = null;
+        try {
+            let session = localStorage.getItem(badgeSession);
+            // Back navigation can restore an old document after a different login.
+            if (basketAccount?.session && basketAccount.session !== session) basketAccount = null;
+            if (!basketAccount) {
+                const hint = JSON.parse(sessionStorage.getItem(badgeKey));
+                return session && hint?.session === session && Number.isSafeInteger(hint.count) && hint.count >= 0
+                    ? hint.count : null;
+            }
+            count = basketIds(basketAccount).length;
+            // A random marker lets logout invalidate other tabs, including suspended ones.
+            if (!session) {
+                session = crypto.randomUUID();
+                localStorage.setItem(badgeSession, session);
+            }
+            basketAccount.session = session;
+            sessionStorage.setItem(badgeKey, JSON.stringify({ session, count }));
+        } catch { /* A confirmed count still works if tab storage is unavailable. */ }
+        return count;
+    }
+
     let basketAccount = null;
     let basketVisible = document.documentElement.classList.contains('is-logged-in');
     let posesVisible = basketVisible && document.documentElement.classList.contains('is-admin');
@@ -525,9 +558,11 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     function syncHeaderLinks(user, isAdmin) {
         const account = signedInAccount(user);
-        if (!account) posesVisible = false;
-        else if (isAdmin !== undefined) posesVisible = isAdmin;
-        else if (basketAccount && basketAccount.uid !== account.uid) posesVisible = false;
+        if (!account || (basketAccount && basketAccount.uid !== account.uid)) {
+            clearBasketBadge();
+            posesVisible = false;
+        }
+        if (isAdmin !== undefined) posesVisible = Boolean(account && isAdmin);
         basketAccount = account ? { uid: account.uid } : null;
         basketVisible = Boolean(account);
         renderHeaderLinks();
@@ -549,21 +584,21 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         const link = document.getElementById('header-basket');
         if (!link) return;
         link.hidden = !basketVisible;
-        let count = 0;
-        if (basketAccount) {
-            try { count = basketIds(basketAccount).length; } catch { /* Storage is optional. */ }
-        }
-        const label = window.zhLocale.text('Basket') + (basketAccount ? ' (' + count + ')' : '');
+        const count = basketCount();
+        const label = window.zhLocale.text('Basket') + (count === null ? '' : ' (' + count + ')');
         link.title = label;
         link.setAttribute('aria-label', label);
         const badge = link.querySelector('span');
-        badge.hidden = !basketAccount;
-        badge.textContent = !basketAccount ? '' : count > 99 ? '99+' : String(count);
+        badge.hidden = count === null;
+        const text = count === null ? '' : count > 99 ? '99+' : String(count);
+        if (badge.textContent !== text) badge.textContent = text;
     }
     window.zhBasket = Object.freeze({ key: basketKey, ids: basketIds, refresh: updateBasketIcon });
     window.addEventListener('storage', event => {
         if (!event.key || (event.key === 'zhukov_logged_in' && event.newValue !== 'true')) {
             syncHeaderLinks(null);
+        } else if (event.key === badgeSession && event.oldValue) {
+            updateBasketIcon();
         } else if (event.key === 'zhukov_is_admin' && event.newValue !== 'true') {
             posesVisible = false;
             renderHeaderLinks();
