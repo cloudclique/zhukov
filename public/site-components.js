@@ -70,7 +70,7 @@
         let url;
         try { url = new URL(raw, document.baseURI); } catch { return; }
         if (url.origin !== location.origin || prefix.test(url.pathname)) return;
-        if (!/^\/(?:$|index\.html$|(?:about|contact|photoshoots|moodboard|mood-dash|upload|promotion|basket|payment)(?:\/|$|\.html$))/.test(url.pathname)) return;
+        if (!/^\/(?:$|index\.html$|(?:about|contact|photoshoots|moodboard|mood-dash|upload|poses|promotion|basket|payment)(?:\/|$|\.html$))/.test(url.pathname)) return;
         if (/\.[\w]+$/.test(url.pathname) && !url.pathname.endsWith('.html')) return;
         anchor.setAttribute('href', path(url.pathname) + url.search + url.hash);
     }
@@ -231,7 +231,7 @@ const BANNER_MOBILE_IMAGE_URL = '';
 const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOXWVRIXaCN';
 
 (function () {
-    const HEADER_CACHE_KEY = 'zhukov_cached_header_v41';
+    const HEADER_CACHE_KEY = 'zhukov_cached_header_v42';
     const FOOTER_CACHE_KEY = 'zhukov_cached_footer_v50';
     const COOKIE_CONSENT_KEY = 'zhukov_cookies_consent';
     const THEME_KEY = 'zhukov_theme';
@@ -474,6 +474,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         '/about/index.html': 'ABOUT ME / WORKFLOW & GEAR',
         '/contact/': 'CONTACT / BOOKING / IMPRESS',
         '/contact/index.html': 'CONTACT / BOOKING / IMPRESS',
+        '/poses/': 'POSE LIBRARY',
+        '/poses/index.html': 'POSE LIBRARY',
         '/upload/': 'CONTENT MANAGEMENT SYSTEM',
         '/upload/index.html': 'CONTENT MANAGEMENT SYSTEM',
         '/promotion/': 'SPECIAL PROMOTION',
@@ -490,6 +492,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         if (path.includes('/mood-dash')) return 'moodboard';
         if (path.includes('/about/')) return 'about';
         if (path.includes('/contact/')) return 'contact';
+        if (path.includes('/poses/')) return 'poses';
         if (path.includes('/upload/')) return 'upload';
         if (path.includes('/basket/') || path.includes('/payment/')) return 'basket';
         if (path.includes('/promotion')) return 'promotion';
@@ -498,6 +501,13 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     // Keep the current account in memory. Never show a previous visitor's count
     // while Firebase is restoring the sign-in state.
+    // Don't infer access to the private reference library from a cached CSS class.
+    let poseAdmin = false;
+    function syncPoseTab() {
+        const link = document.getElementById('poses-nav-link');
+        if (link) link.classList.toggle('hidden', !poseAdmin);
+    }
+
     let basketAccount = null;
     const basketKey = user => 'zhukov_basket_v1_' + user.uid;
     function basketIds(user) {
@@ -565,6 +575,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             }
         });
 
+        syncPoseTab();
         // Set Auth State (Instant localStorage check)
         const isLoggedIn = localStorage.getItem('zhukov_logged_in') === 'true';
         const isAdmin = localStorage.getItem('zhukov_is_admin') === 'true';
@@ -918,6 +929,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     // Expose Global Auth Synchronizer for Page Scripts / Firebase Listeners
     window.updateHeaderAuthState = function (user, isAdmin, hasMoodboards) {
+        poseAdmin = Boolean(user && isAdmin);
+        syncPoseTab();
         basketAccount = user && !user.isAnonymous ? { uid: user.uid } : null;
         updateBasketIcon();
         const loginBtn = document.getElementById('login-btn-header');
@@ -1027,6 +1040,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             <a href="/contact/" class="vogue-nav-link" data-nav="contact">Contact</a>
             <a href="/promotion/" id="promotion-nav-link" class="vogue-nav-link hidden" data-nav="promotion">Promotions</a>
             <a href="/upload/" id="upload-nav-link" class="vogue-nav-link hidden" data-nav="upload">Upload</a>
+            <a href="/poses/" id="poses-nav-link" class="vogue-nav-link hidden" data-nav="poses">Poses</a>
             <a href="/photoshoots/archived.html" id="archived-nav-link" class="vogue-nav-link hidden" data-nav="archived">Archived</a>
         </nav>
         <div class="vogue-nav-actions">

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex,nofollow">
+    <title>ZHUKOV — Pose library</title>
+    <link rel="stylesheet" href="/styles.ce52db6b4b32.css?v=75">
+    <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
+    <link rel="preconnect" href="https://firestore.googleapis.com">
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/language.css?v=6">
+    <link rel="stylesheet" href="/poses/poses.91c25d23c3ec.css?v=1">
+    <script src="/site-components.0da99773817c.js?v=53"></script>
+    <script type="module" src="/poses/poses.9c8499598352.js?v=1"></script>
+</head>
+<body class="editorial-body">
+    <div id="site-header-slot"></div>
+    <main id="studies">
+        <p id="pose-status" role="status">Checking access…</p>
+        <section id="library" hidden>
+            <div class="study-heading">
+                <h1>Pose library</h1>
+                <div class="pose-options">
+                    <label class="pose-search">
+                        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                        <input type="search" id="pose-search" aria-label="Search poses" placeholder="Search poses">
+                    </label>
+                    <select id="pose-category" aria-label="Category"></select>
+                    <div class="pose-switch" id="figures" role="group" aria-label="Figure">
+                        <button data-sex="both" aria-pressed="true">All</button>
+                        <button data-sex="female" aria-pressed="false">Female</button>
+                        <button data-sex="male" aria-pressed="false">Male</button>
+                    </div>
+                    <div class="pose-switch" id="finish" role="group" aria-label="Style">
+                        <button data-ink="false" aria-pressed="true">3D</button>
+                        <button data-ink="true" aria-pressed="false">Line art</button>
+                    </div>
+                    <button id="saved-only" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z"/></svg>Favorites <span id="saved-count"></span></button>
+                </div>
+            </div>
+            <div class="study-layout">
+                <aside id="pose-index" aria-label="Categories"></aside>
+                <section>
+                    <div class="result-line"><h2 id="pose-title"></h2><span id="result-count" aria-live="polite"></span></div>
+                    <div id="study-grid"></div>
+                    <p id="no-poses" hidden>No matching poses.</p>
+                    <button type="button" id="more-studies" hidden>Show more poses</button>
+                </section>
+            </div>
+        </section>
+        <p role="alert" id="pose-error" hidden></p>
+        <template id="pose-heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z"/></svg></template>
+        <dialog id="pose-viewer" aria-labelledby="study-name">
+            <div class="viewer-toolbar">
+                <button id="previous-pose" aria-label="Previous pose">←</button>
+                <span id="study-number"></span>
+                <button id="next-pose" aria-label="Next pose">→</button>
+                <button id="save-pose"></button>
+                <button id="close-pose" aria-label="Close" autofocus>×</button>
+            </div>
+            <div id="pose-stage"><canvas id="large-pose" aria-label="Rotate pose"></canvas></div>
+            <div class="camera-controls">
+                <button data-angle="front">Front</button>
+                <button data-angle="side">Side</button>
+                <button data-angle="back">Back</button>
+                <button data-angle="reset" aria-label="Reset camera">↺</button>
+                <button id="ink-toggle">Line art</button>
+            </div>
+            <div class="study-info"><p id="study-genre"></p><h2 id="study-name" translate="no"></h2>
+                <p id="study-cue" translate="no"></p><small>Drag the figure to rotate it.</small></div>
+        </dialog>
+    </main>
+    <div id="site-footer-slot"></div>
+</body>
+</html>
