@@ -20,6 +20,8 @@ else frame.after(button);
 const locked = new Map();
 const inFlight = new Map();
 let ready = false;
+let resolveSession;
+const firstSession = new Promise(resolve => { resolveSession = resolve; });
 let suspended = false;
 const permissions = new Map();
 const permissionLifetime = 45000;
@@ -230,6 +232,7 @@ function release(img) {
     const state = locked.get(img);
     if (!state) return;
     locked.delete(img);
+    state.cancelRequest?.();
     state.cancelLoad?.();
     delete img.dataset.paidView;
     if (img.srcset && (img.srcset === state.blob || img.srcset === state.preview)) {
@@ -241,22 +244,36 @@ function release(img) {
 
 // Deduplicate simultaneous requests only. Every new view is still checked
 // by the Worker, and no response is written to persistent storage.
-function privateView(item, user) {
+async function privateView(item, user, state) {
     const key = user.uid + '/' + item.path;
     if (!inFlight.has(key)) {
         const controller = new AbortController();
         const promise = request('view', item, user, controller.signal).finally(() => {
             if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
         });
-        inFlight.set(key, { promise, controller });
+        inFlight.set(key, { promise, controller, readers: 0 });
     }
-    return inFlight.get(key).promise;
+    // Stop spending bandwidth on skipped rows, but keep a shared request alive
+    // while another visible copy is still waiting for the same photo.
+    const flight = inFlight.get(key);
+    flight.readers++;
+    state.cancelRequest = () => {
+        if (--flight.readers || inFlight.get(key) !== flight) return;
+        inFlight.delete(key);
+        flight.controller.abort();
+    };
+    try {
+        return await flight.promise;
+    } finally {
+        state.cancelRequest = null;
+    }
 }
 
 // Firefox may resolve decode() for the old preview after a srcset change.
 // The load event for the actual blob, not a decoded public preview, is the
 // point at which a private image is safe to show.
 function displayPrivate(img, state, blob, current) {
+    state.cancelLoad?.();
     const prior = state.blob;
     const url = URL.createObjectURL(blob);
     state.blob = url;
@@ -354,86 +371,119 @@ export function setPhotoSource(img, url) {
     img.src = url;
 }
 
-// A card and its lightbox share the same anonymous sample. Reuse a few
-// recent ones while scrolling. No authorized images enter this map.
+// The public endpoint returns only the 8x8 colour sample. Share its request
+// and rendered blur between the thumbnail and lightbox, never private bytes.
 const previews = new Map();
-async function displayLocked(img, state) {
-    if (img.closest('#flow-container') || img.hasAttribute('data-flow')) {
-        img.dispatchEvent(new Event('media-unavailable', { bubbles: true }));
-        return;
+function publicPreview(path) {
+    const key = path.replace(/_thumb\.webp$/, '.webp');
+    if (!previews.has(key)) {
+        const pending = fetch(api + path, { credentials: 'omit', redirect: 'error' })
+            .then(response => {
+                if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/svg+xml')) throw Error();
+                return response.text();
+            })
+            .then(svg => ({ svg }))
+            .catch(error => {
+                if (previews.get(key) === pending) previews.delete(key);
+                throw error;
+            });
+        previews.set(key, pending);
+        if (previews.size > 24) previews.delete(previews.keys().next().value);
     }
-    const url = api + state.path;
+    return previews.get(key);
+}
+
+async function showPreview(img, state) {
+    state.previewStarted = true;
     try {
-        const key = state.path.replace(/_thumb\.webp$/, '.webp');
-        if (!previews.has(key)) {
-            const response = await fetch(url, { credentials: 'omit', redirect: 'error' });
-            if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/svg+xml')) throw Error();
-            const svg = await response.text();
-            if (locked.get(img) !== state) return;
-            previews.set(key, smoothPreview(svg));
-            if (previews.size > 16) previews.delete(previews.keys().next().value);
-        }
-        state.preview = previews.get(key);
-        img.srcset = state.preview;
+        const sample = await publicPreview(state.path);
+        // Skip the canvas work if the user scrolled past or the photo arrived first.
+        if (locked.get(img) !== state || state.blob) return;
+        sample.preview ||= smoothPreview(sample.svg);
+        paintPreview(img, state, sample.preview);
     } catch {
-        if (locked.get(img) !== state) return;
-        // A changed preview format still has the Worker's built-in public blur.
-        img.removeAttribute('srcset');
+        // Only fall back to the public URL once we know a private view isn't coming.
+        state.previewFailed = true;
+        if (state.denied && locked.get(img) === state && !state.blob) paintPreview(img, state);
     }
+}
+
+function paintPreview(img, state, preview) {
     function loaded() {
-        if (locked.get(img) !== state || img.currentSrc !== (state.preview || url) || !img.naturalWidth) return;
-        state.cancelLoad?.();
-        img.dataset.paidView = 'locked';
+        if (locked.get(img) !== state || img.currentSrc !== (preview || api + state.path) || !img.naturalWidth) return;
+        state.cancelLoad();
+        img.dataset.paidView = state.denied ? 'locked' : 'preview';
     }
     state.cancelLoad = () => {
         img.removeEventListener('load', loaded);
         state.cancelLoad = null;
     };
     img.addEventListener('load', loaded);
+    state.preview = preview;
+    if (preview) img.srcset = preview;
+    else img.removeAttribute('srcset');
     if (img.complete) loaded();
+}
+
+function deny(img, state) {
+    if (state.flow) {
+        img.dispatchEvent(new Event('media-unavailable', { bubbles: true }));
+        return;
+    }
+    if (state.blob) {
+        release(img);
+        state = { path: state.path };
+        locked.set(img, state);
+    }
+    state.denied = true;
+    if (img.dataset.paidView === 'preview') img.dataset.paidView = 'locked';
+    else if (state.previewFailed) paintPreview(img, state);
+    else if (!state.previewStarted) showPreview(img, state);
+}
+
+function authorizedThumb(item, user) {
+    const thumb = item.path.replace(/\.webp$/, '_thumb.webp');
+    for (const [other, previous] of locked) {
+        if (previous.path === thumb && previous.user === user && other.isConnected &&
+            other.dataset.paidView === 'clear' && previous.bytes) return previous.bytes;
+    }
 }
 
 async function reveal(img) {
     const item = media(img.getAttribute('src'));
-    if (!ready || suspended || !item?.paid || !img.isConnected) return;
+    if (suspended || !item?.paid || !img.isConnected) return;
     if (locked.get(img)?.path === item.path) return;
     release(img);
-    const user = auth.currentUser;
-    const state = { path: item.path };
+    const flow = !!img.closest('#flow-container') || img.hasAttribute('data-flow');
+    const state = { path: item.path, flow };
     locked.set(img, state);
+
+    // Start the safe preview even before Firebase resolves. A lightbox with an
+    // authorized thumbnail can go straight to that thumbnail after the check.
+    const thumb = img === image && ready && authorizedThumb(item, auth.currentUser);
+    if (!flow && !thumb) showPreview(img, state);
+    if (!ready) await firstSession;
+    const user = auth.currentUser;
+    state.user = user;
     const current = () => locked.get(img) === state && auth.currentUser === user &&
         img.isConnected && media(img.getAttribute('src'))?.path === item.path;
+    if (!current()) return;
     try {
         const permission = await access(item, user);
         if (!current()) return;
-        if (permission.allowed) {
-            for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
-        }
-        if (!permission.allowed) {
-            displayLocked(img, state);
-            return;
-        }
-        // Display the already authorized thumbnail while opening the lightbox.
-        // Never reuse it across accounts or for a different file.
-        if (img === image) {
-            const thumb = item.path.replace(/\.webp$/, '_thumb.webp');
-            for (const [other, previous] of locked) {
-                if (previous.path === thumb && other.dataset.paidView === 'clear' && previous.bytes) {
-                    await displayPrivate(img, state, previous.bytes, current);
-                    if (!current()) return;
-                    break;
-                }
-            }
-        }
-        const blob = await privateView(item, user);
+        if (!permission.allowed) return deny(img, state);
+        for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
+        // Flow gets a placeholder only after this account's access is confirmed.
+        if (flow) showPreview(img, state);
+        // Fetch the larger view while the lightbox paints its authorized thumbnail.
+        const [blob] = await Promise.all([
+            privateView(item, user, state),
+            thumb ? displayPrivate(img, state, thumb, current) : undefined
+        ]);
         if (!current()) return;
         await displayPrivate(img, state, blob, current);
     } catch {
-        if (!current()) return;
-        release(img);
-        const fallback = { path: item.path };
-        locked.set(img, fallback);
-        displayLocked(img, fallback);
+        if (current()) deny(img, state);
     }
 }
 
@@ -459,7 +509,7 @@ const visible = new IntersectionObserver(entries => {
         } else if (isIntersecting) reveal(target);
         else release(target);
     }
-}, { rootMargin: '350px 140px' });
+}, { rootMargin: '750px 140px' });
 
 function track(img) {
     if (img === image || suspended) return;
@@ -468,7 +518,10 @@ function track(img) {
     visible.unobserve(img);
     release(img);
     if (!item?.paid && img.srcset === pendingImage) img.removeAttribute('srcset');
-    if (item?.paid && img.isConnected) visible.observe(img);
+    if (item?.paid && img.isConnected) {
+        visible.observe(img);
+        if (img.fetchPriority === 'high') reveal(img);
+    }
 }
 
 // Observe source assignment, not completion of the blurred SVG request.
@@ -493,8 +546,8 @@ async function refresh() {
     const src = image.getAttribute('src');
     button.hidden = true;
     active = null;
-    release(image);
     const item = media(src);
+    if (locked.get(image)?.path !== item?.path) release(image);
     const setId = image.dataset.collection;
     const legacy = !item && setId && src?.startsWith(CLOUDFLARE_WORKER_URL + '/') && src.endsWith('.webp');
     button.removeAttribute('data-pending');
@@ -698,8 +751,11 @@ function clearPrivate() {
     for (const img of locked.keys()) release(img);
 }
 function resume() {
-    clearPrivate();
+    // The first notification completes pending public previews. Later account
+    // changes must still revoke every private URL and cancel in-flight views.
+    if (ready) clearPrivate();
     ready = true;
+    resolveSession();
     if (suspended) return;
     window.dispatchEvent(new Event('media-account-change'));
     document.querySelectorAll('[data-offer-group]').forEach(node => {

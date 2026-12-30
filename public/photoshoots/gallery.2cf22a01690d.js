@@ -1,6 +1,6 @@
 import { galleryStats } from "/photoshoots/gallery-stats.12058120c3e6.js?v=1";
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
-import { addSetDownload, setPhotoSource } from "/media-access.d4ab84892264.js?v=5";
+import { addSetDownload, setPhotoSource } from "/media-access.6bf882ae5534.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -8,7 +8,7 @@ import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, up
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
-import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.82643d5d818c.js?v=2";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.4afd1ad23b18.js?v=2";
 import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes, editSetTags } from "/photoshoots/delete-set-helper.38c31c22607c.js?v=3";
 
 // --- CONFIGURATION ---

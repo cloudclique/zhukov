@@ -1,23 +1,23 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v124';
+const CACHE_NAME_STATIC = 'zhukov-static-v125';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.ce52db6b4b32.css?v=75', '/language.css?v=6', '/site-components.45f2598fb46f.js?v=53', '/script.0b21c9fb30ea.js?v=78',
-    '/gallery-data.03a3677e9dcb.js?v=1', '/media-access.d4ab84892264.js?v=5', '/media-access.aa307e7e2a15.css?v=5', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
+    '/gallery-data.03a3677e9dcb.js?v=1', '/media-access.6bf882ae5534.js?v=5', '/media-access.aa307e7e2a15.css?v=5', '/site-cache.js', '/firebase-config.js', '/photo-tilt.js'
 ];
 
 const PHOTO_ASSETS = [
-    '/collection-shop.js?v=3', '/photoshoots/image-ratios.js', '/photoshoots/masonry.82643d5d818c.js?v=2',
+    '/collection-shop.js?v=3', '/photoshoots/image-ratios.js', '/photoshoots/masonry.4afd1ad23b18.js?v=2',
     '/photoshoots/tags.867051b45c7b.js?v=1', '/photoshoots/media-cleanup.bbb74d4ebc0d.js?v=1',
     '/photoshoots/delete-set-helper.38c31c22607c.js?v=3', '/photoshoots/set-cover.45a1edc385bb.js?v=2',
     '/gallery-data.03a3677e9dcb.js?v=2', '/cloudflare-storage.835469c7b495.js?v=2', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
     '/poses/': ['/poses/references.b3c1b7f5f068.js?v=2', '/poses/poses.c4cb26658c02.css?v=3', '/poses/poses.8f42b638421b.js?v=3'],
-    '/photoshoots/': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.ed3a9a7c3f4f.js?v=1', '/photoshoots/script.a19ffffcd890.js?v=70', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.e4b2135c839b.css?v=66', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery-stats.12058120c3e6.js?v=1', '/photoshoots/gallery.92b9bb4894be.js?v=55', ...PHOTO_ASSETS],
-    '/photoshoots/archived.html': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.ed3a9a7c3f4f.js?v=1', '/photoshoots/archived.eac27f5bdefc.js?v=68', ...PHOTO_ASSETS],
+    '/photoshoots/': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.0eec56ec8313.js?v=1', '/photoshoots/script.9a87459ed906.js?v=70', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.e4b2135c839b.css?v=66', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery-stats.12058120c3e6.js?v=1', '/photoshoots/gallery.2cf22a01690d.js?v=55', ...PHOTO_ASSETS],
+    '/photoshoots/archived.html': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.0eec56ec8313.js?v=1', '/photoshoots/archived.a5fbd57e8997.js?v=68', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=75', '/about/about.js?v=75',
         '/_images/theme_concept_a.jpg', '/_images/theme_main.jpg', '/_images/theme_concept_b.jpg',

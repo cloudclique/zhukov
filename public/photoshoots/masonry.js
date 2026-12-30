@@ -1,4 +1,5 @@
 import { getRatio, setRatio } from './image-ratios.js';
+import { isLocked } from '../collection-shop.js?v=3';
 import { setPhotoSource } from '../media-access.js?v=5';
 
 // Let the viewport observer start below-the-fold requests. A dummy SVG load
@@ -8,7 +9,9 @@ export const priorityCount = () => window.innerWidth <= 800 ? 4 : 6;
 export function prepareThumbnail(img, src, priority) {
     img.decoding = 'async';
     img.fetchPriority = priority ? 'high' : 'auto';
-    if (priority) setPhotoSource(img, src);
+    // Paid thumbnails already have a viewport observer in media-access.
+    // Avoid waiting for a second intersection before starting their requests.
+    if (priority || isLocked(src)) setPhotoSource(img, src);
     else img.dataset.src = src;
 }
 
