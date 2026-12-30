@@ -438,6 +438,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         });
     } catch (e) { }
 
+    let headerAuth = null;
     // Immediate Light Theme & Auth State Enforcer — sets classes before first paint
     try {
         localStorage.removeItem(THEME_KEY);
@@ -446,9 +447,15 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         const hasMoodboards = localStorage.getItem('zhukov_has_moodboards') === 'true';
         // Start Firebase's own persisted session restoration alongside page modules.
         // The layout hint never supplies credentials or grants access.
-        if (isLoggedIn && document.querySelector('link[rel="modulepreload"][href="/firebase-config.js"]')) {
+        if (isLoggedIn) {
             Promise.all([import('/firebase-config.js'), import('https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js')])
-                .then(([{ app }, { getAuth }]) => getAuth(app))
+                .then(([{ app }, { getAuth, onAuthStateChanged }]) => {
+                    headerAuth = getAuth(app);
+                    onAuthStateChanged(headerAuth, user => {
+                        if (user !== headerAuth.currentUser) return;
+                        syncHeaderLinks(user);
+                    });
+                })
                 .catch(() => { /* Page initialization can retry normally. */ });
         }
         if (isLoggedIn) document.documentElement.classList.add('is-logged-in');
@@ -506,16 +513,32 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         return 'home';
     }
 
-    // Keep the current account in memory. Never show a previous visitor's count
-    // while Firebase is restoring the sign-in state.
-    // Don't infer access to the private reference library from a cached CSS class.
-    let poseAdmin = false;
-    function syncPoseTab() {
-        const link = document.getElementById('poses-nav-link');
-        if (link) link.classList.toggle('hidden', !poseAdmin);
+    // Restore the navigation with the other links. Only Firebase supplies the
+    // account for counts, and the Poses page verifies admin access separately.
+    let basketAccount = null;
+    let basketVisible = document.documentElement.classList.contains('is-logged-in');
+    let posesVisible = basketVisible && document.documentElement.classList.contains('is-admin');
+
+    function signedInAccount(user) {
+        return user && !user.isAnonymous ? user : null;
     }
 
-    let basketAccount = null;
+    function syncHeaderLinks(user, isAdmin) {
+        const account = signedInAccount(user);
+        if (!account) posesVisible = false;
+        else if (isAdmin !== undefined) posesVisible = isAdmin;
+        else if (basketAccount && basketAccount.uid !== account.uid) posesVisible = false;
+        basketAccount = account ? { uid: account.uid } : null;
+        basketVisible = Boolean(account);
+        renderHeaderLinks();
+    }
+
+    function renderHeaderLinks() {
+        const link = document.getElementById('poses-nav-link');
+        if (link) link.classList.toggle('hidden', !posesVisible);
+        updateBasketIcon();
+    }
+
     const basketKey = user => 'zhukov_basket_v1_' + user.uid;
     function basketIds(user) {
         const ids = JSON.parse(localStorage.getItem(basketKey(user)) || '[]');
@@ -525,21 +548,37 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
     function updateBasketIcon() {
         const link = document.getElementById('header-basket');
         if (!link) return;
-        link.hidden = !basketAccount;
+        link.hidden = !basketVisible;
         let count = 0;
         if (basketAccount) {
             try { count = basketIds(basketAccount).length; } catch { /* Storage is optional. */ }
         }
-        const label = window.zhLocale.text('Basket') + ' (' + count + ')';
+        const label = window.zhLocale.text('Basket') + (basketAccount ? ' (' + count + ')' : '');
         link.title = label;
         link.setAttribute('aria-label', label);
-        link.querySelector('span').textContent = count > 99 ? '99+' : String(count);
+        const badge = link.querySelector('span');
+        badge.hidden = !basketAccount;
+        badge.textContent = !basketAccount ? '' : count > 99 ? '99+' : String(count);
     }
     window.zhBasket = Object.freeze({ key: basketKey, ids: basketIds, refresh: updateBasketIcon });
     window.addEventListener('storage', event => {
-        if (basketAccount && (!event.key || event.key === basketKey(basketAccount))) updateBasketIcon();
+        if (!event.key || (event.key === 'zhukov_logged_in' && event.newValue !== 'true')) {
+            syncHeaderLinks(null);
+        } else if (event.key === 'zhukov_is_admin' && event.newValue !== 'true') {
+            posesVisible = false;
+            renderHeaderLinks();
+        } else if (basketAccount && event.key === basketKey(basketAccount)) {
+            updateBasketIcon();
+        }
     });
-    window.addEventListener('pageshow', updateBasketIcon);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            // A page restored via Back may have missed sign-out or role changes.
+            if (localStorage.getItem('zhukov_logged_in') !== 'true') return syncHeaderLinks(null);
+            if (localStorage.getItem('zhukov_is_admin') !== 'true') posesVisible = false;
+        }
+        renderHeaderLinks();
+    });
 
     // Initialize Header Interactions (Mobile Menu, Shrink on Scroll, Active Links)
     function initHeaderBehavior() {
@@ -569,7 +608,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             basket.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.3 7.5h15.4L21 21H3L4.3 7.5Z"/><path d="M8.25 10V6a3.75 3.75 0 0 1 7.5 0v4"/></svg><span aria-hidden="true"></span>';
             logoutBtn.before(basket);
         }
-        updateBasketIcon();
+        renderHeaderLinks();
 
         // Set Active Nav Link
         const activeNavId = getCurrentNavId();
@@ -582,7 +621,6 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             }
         });
 
-        syncPoseTab();
         // Set Auth State (Instant localStorage check)
         const isLoggedIn = localStorage.getItem('zhukov_logged_in') === 'true';
         const isAdmin = localStorage.getItem('zhukov_is_admin') === 'true';
@@ -936,10 +974,10 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
     // Expose Global Auth Synchronizer for Page Scripts / Firebase Listeners
     window.updateHeaderAuthState = function (user, isAdmin, hasMoodboards) {
-        poseAdmin = Boolean(user && isAdmin);
-        syncPoseTab();
-        basketAccount = user && !user.isAnonymous ? { uid: user.uid } : null;
-        updateBasketIcon();
+        // A delayed profile lookup must not restore a signed-out account.
+        user = signedInAccount(user);
+        if (headerAuth && user?.uid !== signedInAccount(headerAuth.currentUser)?.uid) return;
+        syncHeaderLinks(user, Boolean(isAdmin));
         const loginBtn = document.getElementById('login-btn-header');
         const logoutBtn = document.getElementById('logout-btn');
         const uploadLink = document.getElementById('upload-nav-link');
@@ -1238,7 +1276,12 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         }
     }
 
-    // Mounts header once with 0ms flash-free prepared content
+    function isCompleteHeader(html) {
+        return html && ['data-nav="about"', 'data-nav="contact"', 'site-banner-container',
+            'id="poses-nav-link"', 'id="logout-btn"'].every(part => html.includes(part));
+    }
+
+    // Mount the prepared header before the first paint.
     function mountHeaderNow() {
         if (headerMounted) return;
         const headerSlot = document.getElementById('site-header-slot') || document.getElementById('site-header');
@@ -1248,8 +1291,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
 
         if (headerSlot.children.length === 0) {
             let raw = localStorage.getItem(HEADER_CACHE_KEY) || sessionStorage.getItem(HEADER_CACHE_KEY);
-            // Integrity check: Ensure cached template contains all required standard links and site-banner-container
-            if (!raw || !raw.includes('data-nav="about"') || !raw.includes('data-nav="contact"') || !raw.includes('site-banner-container')) {
+            if (!isCompleteHeader(raw)) {
                 raw = DEFAULT_HEADER_TEMPLATE;
                 try {
                     localStorage.setItem(HEADER_CACHE_KEY, DEFAULT_HEADER_TEMPLATE);
@@ -1320,7 +1362,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
             if (resH && resH.ok) {
                 const textH = await resH.text();
                 // Validate completeness before updating cache
-                if (textH.includes('data-nav="about"') && textH.includes('data-nav="contact"') && textH.includes('site-banner-container')) {
+                if (isCompleteHeader(textH)) {
                     localStorage.setItem(HEADER_CACHE_KEY, textH);
                     sessionStorage.setItem(HEADER_CACHE_KEY, textH);
                     const headerSlot = document.getElementById('site-header-slot') || document.getElementById('site-header');
