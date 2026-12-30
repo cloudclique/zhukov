@@ -1371,6 +1371,8 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         return null;
     }
 
+    window.zhGalleryAnalyticsAllowed = () => getStoredConsent()?.analytics === true;
+
     function showCookieToast(message) {
         let toast = document.querySelector('.cookie-toast');
         if (toast) toast.remove();
@@ -1403,6 +1405,9 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         // Clean up GA cookies if analytics consent is revoked
         if (analyticsDisabled) {
             try {
+                for (const key of Object.keys(localStorage)) {
+                    if (key.startsWith('zhukov_gallery_visit:')) localStorage.removeItem(key);
+                }
                 const cookies = document.cookie.split(';');
                 for (let i = 0; i < cookies.length; i++) {
                     const cookie = cookies[i].trim();
@@ -1496,7 +1501,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
                             </label>
                         </div>
                         <p class="cookie-cat-desc">
-                            Anonymous performance and traffic telemetry (Firebase Measurement) to monitor page speeds and gallery engagement without personal profiling.
+                            We measure performance and use local storage to count this browser once per gallery. Each gallery uses a separate random identifier.
                         </p>
                     </div>
                 </div>

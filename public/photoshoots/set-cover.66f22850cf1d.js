@@ -2,7 +2,7 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth
 import { doc, runTransaction } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db } from '../firebase-config.js';
 import { invalidateCache } from '../site-cache.js';
-import { retireUnusedCover } from '/photoshoots/delete-set-helper.c7515e1c7e1d.js?v=3';
+import { retireUnusedCover } from '/photoshoots/delete-set-helper.e094024888c8.js?v=3';
 import { collectionApi } from '../collection-shop.js?v=3';
 
 const tr = value => window.zhLocale.text(value);

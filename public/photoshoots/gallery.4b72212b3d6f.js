@@ -1,5 +1,6 @@
+import { galleryStats } from "/photoshoots/gallery-stats.12058120c3e6.js?v=1";
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
-import { addSetDownload, setPhotoSource } from "/media-access.4b040a753584.js?v=5";
+import { addSetDownload, setPhotoSource } from "/media-access.f8abc9cfdd29.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -7,8 +8,8 @@ import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, up
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
-import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.cad18df030e8.js?v=2";
-import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes, editSetTags } from "/photoshoots/delete-set-helper.c7515e1c7e1d.js?v=3";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.83a5bc9af003.js?v=2";
+import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes, editSetTags } from "/photoshoots/delete-set-helper.e094024888c8.js?v=3";
 
 // --- CONFIGURATION ---
 // Change this number to control the maximum columns in Flow View (default: 5):
@@ -53,6 +54,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) { }
     const urlParams = new URLSearchParams(window.location.search);
     const categoryId = urlParams.get('id');
+    const stats = galleryStats(categoryId, auth);
     const fromArchived = urlParams.get('from') === 'archived' || (typeof document !== 'undefined' && document.referrer && document.referrer.includes('archived'));
     let showArchived = false;
     let hasUserToggledArchived = false;
@@ -70,6 +72,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let initialAuthPending = true;
     let loadFailed = false;
     onAuthStateChanged(auth, async (user) => {
+        stats?.session(user);
+        let roleKnown = true;
         const previousAdmin = isAdmin;
         const initial = initialAuthPending;
         initialAuthPending = false;
@@ -77,6 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             localStorage.setItem('zhukov_logged_in', 'true');
             try {
                 const userDoc = await getDoc(doc(db, 'users', user.uid));
+                if (user !== auth.currentUser) return;
+                roleKnown = !userDoc.metadata.fromCache;
                 if (userDoc.exists() && userDoc.data().role === 'admin') {
                     isAdmin = true;
                     if (auth.currentUser === user) retryPendingDeletes();
@@ -84,6 +90,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     isAdmin = false;
                 }
             } catch (error) {
+                if (user !== auth.currentUser) return;
+                roleKnown = false;
                 console.error("Auth check error:", error);
                 isAdmin = false;
             }
@@ -104,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
+        if (roleKnown) stats?.session(user, isAdmin);
         // Initial load already started with the cached role. Refresh on a role change,
         // a subsequent sign-in/out, or a read that failed before auth was ready.
         if (categoryId && (!initial || previousAdmin !== isAdmin || loadFailed)) {
@@ -1244,7 +1253,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tools.className = 'gallery-commerce';
             if (editor) {
                 editor.editPrice(tools);
-                const { editCover } = await import('/photoshoots/set-cover.cab8f0c64711.js?v=2');
+                const { editCover } = await import('/photoshoots/set-cover.66f22850cf1d.js?v=2');
                 if (currentReqId !== loadGalleryReqId) return;
                 editCover(tools, categoryId, setData, loadGallery);
             } else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
@@ -2074,6 +2083,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             headerContainer.style.minHeight = '';
             renderGrid();
+            if (currentReqId === loadGalleryReqId && setData) {
+                stats?.rendered(headerContainer, isAdmin, setData.archived === false && urls.length > 0);
+            }
             // The preview header lacks the live toolbar. Reserve its measured
             // space on a repeat visit at the same width, including wrapped labels.
             freshPayload.headerWidth = window.innerWidth;

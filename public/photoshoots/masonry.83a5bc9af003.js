@@ -1,5 +1,5 @@
 import { getRatio, setRatio } from './image-ratios.js';
-import { setPhotoSource } from '/media-access.4b040a753584.js?v=5';
+import { setPhotoSource } from '/media-access.f8abc9cfdd29.js?v=5';
 
 // Let the viewport observer start below-the-fold requests. A dummy SVG load
 // can otherwise mark a card ready and replace its real aspect ratio.
