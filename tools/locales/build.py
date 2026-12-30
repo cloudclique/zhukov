@@ -22,7 +22,7 @@ LOCALES = {'en': 'en', 'de': 'de', 'ru': 'ru', 'ua': 'uk', 'cn': 'zh-Hans', 'jp'
            'ko': 'ko', 'vi': 'vi', 'th': 'th', 'pt': 'pt', 'es': 'es', 'fr': 'fr', 'it': 'it'}
 FONT_PACKS = {'ru': 'cyr', 'ua': 'cyr', 'vi': 'vi', 'th': 'th', 'jp': 'jp', 'ko': 'ko', 'cn': 'cn'}
 FONT_FALLBACK = '<noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>'
-PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'photoshoots/index.html',
+PAGES = ['index.html', 'about/index.html', 'contact/index.html', 'photoshoots/index.html', 'poses/index.html',
          'photoshoots/archived.html', 'photoshoots/gallery.html', 'upload/index.html',
          'basket/index.html', 'payment/index.html', 'promotion/index.html', 'moodboard/index.html', 'mood-dash/index.html', 'mood-dash.html']
 SHARED = ('header.html', 'footer.html')
@@ -31,7 +31,7 @@ EXTRA = {'Basket', 'items', 'collaborator', 'collaborators', 'photos available',
          'View Set', 'Preloading media', 'OPEN', 'PAST', 'BOOKED', 'SELECTED', 'Single Shots',
          'Photoshoots', 'Enter group name (leave empty for default):', 'Type notes or labels...'}
 ATTR = re.compile(r'\b(title|placeholder|alt|aria-label|href)="([^"]*)"', re.I)
-PAGE_LINK = re.compile(r'^/(?:$|index\.html$|(?:about|contact|upload|moodboard|mood-dash|photoshoots|promotion|basket|payment)(?:/|$))')
+PAGE_LINK = re.compile(r'^/(?:$|index\.html$|(?:about|contact|upload|poses|moodboard|mood-dash|photoshoots|promotion|basket|payment)(?:/|$))')
 KEEP = re.compile(r'^(?:[\d.]+px|px|B|I|MON|TUE|WED|THU|FRI|SAT|SUN|OCTOBER 2026|ZHUKOV(?:[. ]studio)?|STANISLAV(?: ZHUKOV(?: Studio)?)?|cloudclique_|zhukovstudio|zhukov\.studio_|(?:https?://|mailto:).*|[^ ]+@[^ ]+|Instagram .*|Telegram .*)$', re.I)
 
 
@@ -168,7 +168,7 @@ VERSIONED_ASSETS = (
     'upload/upload.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
     'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
-    'photoshoots/gallery.css',
+    'photoshoots/gallery.css', 'poses/rig.js', 'poses/poses.js', 'poses/poses.css',
 )
 ASSET_URL = re.compile(r"""(?<=["'])(?:/(?!/)|\.\.?/)[\w./-]+\.(?:js|css)(?=\?v=)""")
 

@@ -63,6 +63,17 @@ class BuildTests(unittest.TestCase):
                 else:
                     self.assertEqual(requested, [])
 
+    def test_private_poses(self):
+        for code in ('', *LOCALES):
+            page = (OUT / code / 'poses/index.html').read_text('utf8')
+            self.assertIn('id="library" hidden', page)
+            self.assertIn('noindex,nofollow', page)
+            self.assertRegex(page, r'/poses/poses\.[a-f0-9]{12}\.js\?v=')
+        for header in ['header.html', 'site-components.js']:
+            self.assertIn('id="poses-nav-link" class="vogue-nav-link hidden"', read(header))
+        self.assertTrue(all(f.suffix in ('.js', '.css', '.html') for f in (OUT / 'poses').iterdir()))
+        self.assertFalse(any(f.suffix in ('.obj', '.bin') or f.name == 'catalog.json' for f in OUT.rglob('*')))
+
     def test_asset_release(self):
         worker = (OUT / 'sw.js').read_text('utf8')
         for name in VERSIONED_ASSETS:
