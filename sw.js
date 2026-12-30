@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v124';
+const CACHE_NAME_STATIC = 'zhukov-static-v125';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=78',
