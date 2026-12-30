@@ -37,10 +37,19 @@
 #study-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr));gap:26px 18px}
 .study {position:relative;min-width:0}
 #studies .study-open {width:100%;display:block;padding:0;text-align:left;overflow-wrap:anywhere}
-.study-paper {display:block;position:relative;background:linear-gradient(150deg,#f6f4f0,#ebe6df);aspect-ratio:4/5}
-.study-paper.cool {background:linear-gradient(150deg,#f2f4f4,#e2e5e5)}
-.study-paper.line {background:#faf9f7;box-shadow:inset 0 0 0 1px var(--rule)}
-.study-paper canvas {display:block;width:100%;height:100%;padding-top:21px}
+.study-paper,#pose-stage {display:grid;place-items:center;overflow:hidden;container-type:size;background:#f7f6f4;border:1px solid #eeece9;font-size:.8rem;color:#716963}
+.study-paper {position:relative;aspect-ratio:4/5;width:100%}
+.pose-frame {display:block;overflow:hidden;width:100%;height:100%;background:#fff;pointer-events:none}
+.pose-frame img {display:block;width:100%;height:100%;object-fit:contain;max-width:none;user-select:none}
+.pose-frame.sheet {width:min(100cqw,80cqh);height:auto;aspect-ratio:4/5}
+.pose-frame.sheet img {width:500%;height:200%;object-fit:fill}
+.study-paper.direction {container-type:normal;padding:44px 14px 18px;font:1.55rem/1.16 'Instrument Serif',Georgia,serif;text-align:center;color:#41352c}
+.library-tools,.reference-sources {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.library-tools {justify-content:space-between;font-size:.8rem;margin-top:1.2rem}
+.reference-sources a {color:#766f69;text-decoration:none;padding-block:6px}
+.reference-sources a:hover {color:var(--accent);text-decoration:underline}
+#studies [data-view="diag"],#studies [data-angle="diag"] {font:600 1rem/1 Arial,sans-serif}
+#studies #ink-toggle {border:1px solid var(--rule)}
 .study-open strong,.study-open small {display:block}
 .study-open strong {font-weight:550;margin-top:.7rem;font-size:.91rem}
 .study-open small {font-size:.78rem;color:#756e69;margin-top:3px;line-height:1.45}
@@ -56,9 +65,7 @@ body:has(#pose-viewer[open]) {overflow:hidden}
 .viewer-toolbar {gap:6px;padding:4px 10px}
 #studies .viewer-toolbar button {font-size:1.5rem}
 #studies #save-pose {margin-left:auto}
-#pose-stage {height:clamp(220px,58dvh,780px);background:linear-gradient(125deg,#faf8f5,#eeeae4)}
-#large-pose {display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-#large-pose:active {cursor:grabbing}
+#pose-stage {height:clamp(210px,54dvh,780px);touch-action:pan-y;cursor:ew-resize}
 .camera-controls {gap:5px;flex-wrap:wrap;justify-content:center;padding:.5rem;border-bottom:1px solid var(--rule)}
 #studies .camera-controls button {font-size:.82rem;padding:.65rem .85rem}
 #studies .camera-controls button[aria-pressed=true] {color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
@@ -77,10 +84,14 @@ body:has(#pose-viewer[open]) {overflow:hidden}
 @media(max-width:650px){
     #studies {padding-inline:14px}
     .pose-options {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;width:100%;font-size:.75rem}
+    #mode {width:100%;font-size:.76rem}
+    .library-tools {gap:6px;justify-content:center;margin-top:10px}
+    .reference-sources {font-size:.72rem}
     #figures {grid-column:span 2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
     #studies .pose-switch button,#studies #saved-only {padding-inline:4px;overflow-wrap:anywhere;min-width:0;gap:5px}
     #studies .pose-switch button {flex:1 1 auto;padding-block:6px}
     #studies .heart {top:4px;right:4px;min-width:36px;height:36px}
+    .study-paper.direction {font-size:1.25rem}
     #study-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
     #studies h2 {font-size:1.65rem}
     #studies .study-open strong {font-size:.81rem}

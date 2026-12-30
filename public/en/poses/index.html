@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/language.css?v=6">
-    <link rel="stylesheet" href="/poses/poses.91c25d23c3ec.css?v=1">
+    <link rel="stylesheet" href="/poses/poses.9df3416cd0b9.css?v=2">
     <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/poses/">
     <link rel="alternate" hreflang="de" href="https://zhukov.studio/de/poses/">
     <link rel="alternate" hreflang="ru" href="https://zhukov.studio/ru/poses/">
@@ -27,7 +27,7 @@
     <link rel="alternate" hreflang="fr" href="https://zhukov.studio/fr/poses/">
     <link rel="alternate" hreflang="it" href="https://zhukov.studio/it/poses/">
     <script src="/site-components.0da99773817c.js?v=53"></script>
-    <script type="module" src="/poses/poses.9c8499598352.js?v=1"></script>
+    <script type="module" src="/poses/poses.417c30a29048.js?v=2"></script>
 </head>
 <body class="editorial-body">
     <div id="site-header-slot"></div>
@@ -47,11 +47,24 @@
                         <button data-sex="female" aria-pressed="false">Female</button>
                         <button data-sex="male" aria-pressed="false">Male</button>
                     </div>
-                    <div class="pose-switch" id="finish" role="group" aria-label="Style">
-                        <button data-ink="false" aria-pressed="true">3D</button>
-                        <button data-ink="true" aria-pressed="false">Line art</button>
+                    <div class="pose-switch" id="orientation" role="group" aria-label="View">
+                        <button data-view="front" aria-pressed="false">Front</button>
+                        <button data-view="diag" aria-pressed="true" aria-label="Three-quarter view">¾</button>
+                        <button data-view="side" aria-pressed="false">Side</button>
                     </div>
                     <button id="saved-only" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-3 5 6-2 12 5 18-2 27 5 21 12Z"/></svg>Favorites <span id="saved-count"></span></button>
+                </div>
+            </div>
+            <div class="library-tools">
+                <div class="pose-switch" id="mode" role="group" aria-label="Style">
+                    <button data-mode="images" aria-pressed="true">References</button>
+                    <button data-mode="line" aria-pressed="false">Line art</button>
+                    <button data-mode="ideas" aria-pressed="false">Directions</button>
+                </div>
+                <div class="reference-sources" translate="no">
+                    <a href="https://github.com/wquguru/shisei" target="_blank" rel="noopener noreferrer">Shisei ↗</a>
+                    <a href="https://mint.gg/pose-reference" target="_blank" rel="noopener noreferrer">Mint ↗</a>
+                    <a href="https://wavespeed.ai/zh-CN/free-tools/ai-pose-gallery/" target="_blank" rel="noopener noreferrer">WaveSpeed ↗</a>
                 </div>
             </div>
             <div class="study-layout">
@@ -74,16 +87,22 @@
                 <button id="save-pose"></button>
                 <button id="close-pose" aria-label="Close" autofocus>×</button>
             </div>
-            <div id="pose-stage"><canvas id="large-pose" aria-label="Rotate pose"></canvas></div>
+            <div id="pose-stage"></div>
             <div class="camera-controls">
                 <button data-angle="front">Front</button>
+                <button data-angle="diag" aria-label="Three-quarter view">¾</button>
                 <button data-angle="side">Side</button>
+                <button data-angle="rearLeft">¾ ↙</button>
                 <button data-angle="back">Back</button>
-                <button data-angle="reset" aria-label="Reset camera">↺</button>
+                <button data-angle="rearRight">¾ ↘</button>
+                <button data-angle="opposite">Side ↔</button>
+                <button data-angle="other">¾ ↔</button>
+                <button data-angle="above">Above</button>
+                <button data-angle="below">Below</button>
                 <button id="ink-toggle">Line art</button>
             </div>
             <div class="study-info"><p id="study-genre"></p><h2 id="study-name" translate="no"></h2>
-                <p id="study-cue" translate="no"></p><small>Drag the figure to rotate it.</small></div>
+                <p id="study-cue" translate="no"></p><small id="credit" translate="no"></small></div>
         </dialog>
     </main>
     <div id="site-footer-slot"></div>
