@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v130';
+const CACHE_NAME_STATIC = 'zhukov-static-v131';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.ce52db6b4b32.css?v=75', '/language.css?v=6', '/site-components.340dbd40c20f.js?v=53', '/script.0b21c9fb30ea.js?v=78',
@@ -14,7 +14,7 @@ const PHOTO_ASSETS = [
     '/gallery-data.03a3677e9dcb.js?v=2', '/cloudflare-storage.835469c7b495.js?v=2', '/cloudflare-storage.js'
 ];
 const PAGE_ASSETS = {
-    '/poses/': ['/poses/references.b3c1b7f5f068.js?v=2', '/poses/poses.c4cb26658c02.css?v=3', '/poses/poses.8f42b638421b.js?v=3'],
+    '/poses/': ['/poses/references.6fa9a510ed6f.js?v=2', '/poses/poses.f99b57cd0efd.css?v=3', '/poses/poses.53cb51e943a0.js?v=3'],
     '/photoshoots/': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.b02155aa270b.js?v=1', '/photoshoots/script.9cac4b4a06f0.js?v=70', ...PHOTO_ASSETS],
     '/photoshoots/gallery.html': ['/photoshoots/gallery.74399de5b0de.css?v=66', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery-stats.12058120c3e6.js?v=1', '/photoshoots/gallery.11facf6cbc72.js?v=55', ...PHOTO_ASSETS],
     '/photoshoots/archived.html': ['/photoshoots/photoshoots.12b24b4560e9.css?v=55', '/photoshoots/collection.a2a3ee3fa8a4.css?v=9', '/photoshoots/collection.477fc7f07fda.js?v=5', '/photoshoots/set-cards.b02155aa270b.js?v=1', '/photoshoots/archived.c22b958961ab.js?v=68', ...PHOTO_ASSETS],

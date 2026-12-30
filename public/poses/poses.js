@@ -1,7 +1,7 @@
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
-import { imageKey, picture, references } from './references.js?v=2';
+import { picture, references } from './references.js?v=2';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
@@ -12,14 +12,14 @@ const stage=el('pose-stage');
 const categoryLabels={
     standing:tr('Standing'), fashion:tr('Fashion'), glamour:tr('Glamour & pin-up'),
     boudoir:tr('Boudoir'), couples:tr('Couples'), everyday:tr('Everyday'),
-    chair:tr('Sitting on a chair'), floor:tr('Sitting on the floor'),
+    chair:tr('Sitting on a chair'), stool:tr('Sitting on a stool'), floor:tr('Sitting on the floor'),
     kneel:tr('Kneeling & squatting'), lying:tr('Lying down'), portrait:tr('Upper body'),
     duet:tr('Two people'), sport:tr('Sports & action'), dance:tr('Dance'), cinema:tr('Heroic & cinematic')
 };
 const database='https://firestore.googleapis.com/v1/projects/'+firebaseConfig.projectId+'/databases/(default)/documents/';
 
 let account,session,stopRole,stopSaves,source,active;
-let poses=[],retired=[],ideas=[],results=[],saved=new Set();
+let poses=[],ideas=[],results=[],saved=new Set();
 let category='',sex='both',mode='images',onlySaved=false,query='';
 const visible=new IntersectionObserver(entries=>{
     for(const entry of entries){
@@ -36,7 +36,7 @@ function resetViewer(){
     active=null;
     delete stage.dataset.file;
     stage.replaceChildren();
-    for(const id of ['study-name','study-cue','study-genre','study-number','credit'])el(id).textContent='';
+    for(const id of ['study-name','study-cue','study-genre','study-number'])el(id).textContent='';
     delete el('save-pose').dataset.save;
 }
 function setStatus(text){
@@ -49,7 +49,7 @@ function deny(updateHeader=true){
     resetViewer();
     saved.clear();
     source=account=null;
-    poses=[];retired=[];ideas=[];results=[];
+    poses=[];ideas=[];results=[];
     el('pose-search').value=query='';
     category='';onlySaved=false;
     el('pose-index').replaceChildren();el('pose-category').replaceChildren();
@@ -104,9 +104,8 @@ function directionCards(catalog){
 }
 function prepare(item){
     item.label=categoryLabels[item.group];
-    if(item.photo)item.title=item.label+' \u00b7 '+String(item.number).padStart(2,'0');
-    item.credit=item.photo||item.idea?'':item.sheet?'Mint':'Shisei';
-    item.text=[item.title,item.label,item.group,item.hint,item.credit].join(' ').toLowerCase();
+    if(item.photo)item.title=item.label+' \u00b7 '+String(item.number).padStart(3,'0');
+    item.text=[item.title,item.label,item.group,item.hint,item.keywords].join(' ').toLowerCase();
     return item;
 }
 
@@ -119,32 +118,15 @@ async function start(user){
     try {
         const [index,catalog]=await Promise.all([source.index(),source.directions()]);
         if(signal.aborted||account!==user)return;
-        // Interleave categories so the first screen includes different subjects.
-        const order=['standing','chair','fashion','duet','dance','portrait','couples','everyday',
-            'floor','kneel','lying','sport','cinema','glamour','boudoir'];
-        const counts=new Map();
-        // Old favorites keep their original identity. Only the active index feeds the grid.
-        retired=index.retired.map(prepare);
-        poses=index.items.map(item=>{
-            const n=counts.get(item.group)||0;
-            counts.set(item.group,n+1);
-            item.rank=n*order.length+order.indexOf(item.group);
-            return prepare(item);
-        }).sort((a,b)=>a.rank-b.rank);
+        // The private index is grouped by pose and ordered by guide number within each group.
+        poses=index.items.map(prepare);
         ideas=directionCards(catalog).map(prepare);
-        for(const [id,title] of Object.entries({'':tr('All poses'),...categoryLabels})){
-            const button=document.createElement('button');
-            button.append(title,document.createElement('span'));
-            button.dataset.category=id;
-            button.onclick=()=>choose(id);
-            el('pose-index').append(button);
-            const option=new Option(title,id);
-            option.id='category-'+(id||'all');
-            el('pose-category').add(option);
-        }
+        syncControls();
+        // Leave prior saves intact in Firestore without reviving retired photos or counts.
+        const available=new Set([...poses,...ideas].map(item=>item.id));
         stopSaves=onSnapshot(favoriteRef(),snap=>{
             if(signal.aborted)return;
-            saved=new Set(snap.data()?.poses||[]);
+            saved=new Set((snap.data()?.poses||[]).filter(id=>available.has(id)));
             syncSaved();
         },()=>{if(!signal.aborted)deny();});
         status.hidden=true;library.hidden=false;choose('');
@@ -171,6 +153,29 @@ document.addEventListener('click',e=>{
 window.addEventListener('pagehide',()=>{stopRole?.();deny(false);});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 
+function currentItems(){
+    if(mode==='ideas')return ideas;
+    return onlySaved&&sex==='both'?poses.concat(ideas):poses;
+}
+
+function updateCategories(){
+    const groups=new Set(currentItems().map(item=>item.group));
+    if(!groups.has(category))category='';
+    const menu=el('pose-category'),index=el('pose-index');
+    index.replaceChildren();menu.replaceChildren();
+    for(const id of ['',...groups]){
+        const title=id?categoryLabels[id]:tr('All poses');
+        const button=document.createElement('button');
+        button.append(title,document.createElement('span'));
+        button.dataset.category=id;
+        button.onclick=()=>choose(id);
+        index.append(button);
+        const option=new Option(title,id);
+        option.id='category-'+(id||'all');
+        menu.add(option);
+    }
+}
+
 function choose(id){
     category=id;el('pose-category').value=id;
     for(const b of el('pose-index').children)b.setAttribute('aria-pressed',String(b.dataset.category===id));
@@ -180,17 +185,10 @@ function choose(id){
 function filter(keep=0){
     if(!source||!poses.length)return;
     const words=query.toLowerCase().trim().split(/\s+/);
-    let items=mode==='ideas'?ideas:poses;
-    if(onlySaved && mode!=='ideas'){
-        items=items.concat(retired);
-        if(mode==='images' && sex==='both')items=items.concat(ideas);
-    }
+    const items=currentItems();
     const matches=items.filter(p=>{
         if(onlySaved&&!saved.has(p.id))return false;
-        if(!p.idea){
-            if(sex!=='both'&&p.sex!=='pair'&&p.sex!==sex)return false;
-            if(!imageKey(p,mode==='line'))return false;
-        }
+        if(!p.idea&&sex!=='both'&&p.sex!=='pair'&&p.sex!==sex)return false;
         return words.every(w=>p.text.includes(w));
     });
     if(sex!=='both'&&mode!=='ideas')matches.sort((a,b)=>Number(b.sex===sex)-Number(a.sex===sex));
@@ -209,9 +207,9 @@ function filter(keep=0){
     clearGrid();
     more(Math.max(30,keep));
 }
-async function paint(target,item,line,detail=false){
+async function paint(target,item,detail=false){
     if(!source||!target.isConnected)return;
-    const key=imageKey(item,line,detail);
+    const key=detail?item.photo:item.thumb;
     const signal=session.signal;
     target.dataset.file=key;
     target.replaceChildren();
@@ -223,7 +221,7 @@ async function paint(target,item,line,detail=false){
     const needed=()=>!signal.aborted && target.isConnected && target.dataset.file===key;
     target.setAttribute('aria-busy','true');
     try{
-        const src=await source.image(item,key,needed,detail);
+        const src=await source.image(key,needed,detail);
         if(!src||!needed())return;
         const frame=picture(item,src);
         if(detail)await frame.firstChild.decode();
@@ -254,8 +252,7 @@ function more(count=30){
             detail.textContent+=' · '+tr('Directions');
         }else{
             if(item.photo)detail.hidden=true;
-            const line=mode==='line';
-            paper.paint=()=>paint(paper,item,line);
+            paper.paint=()=>paint(paper,item);
             visible.observe(paper);
         }
         open.onclick=()=>show(item);
@@ -274,8 +271,9 @@ function syncControls(){
     for(const [id,key,value] of [['figures','sex',sex],['mode','mode',mode]]){
         for(const b of el(id).children)b.setAttribute('aria-pressed',String(b.dataset[key]===value));
     }
-    el('figures').hidden=mode==='ideas';
+    el('figures').hidden=mode==='ideas'||new Set(poses.map(item=>item.sex)).size<2;
     el('saved-only').setAttribute('aria-pressed',String(onlySaved));
+    if(poses.length)updateCategories();
 }
 el('saved-only').onclick=()=>{
     onlySaved=!onlySaved;
@@ -286,10 +284,10 @@ el('saved-only').onclick=()=>{
     syncControls();choose('');
 };
 for(const button of el('figures').children)button.onclick=()=>{
-    sex=button.dataset.sex;syncControls();filter();
+    sex=button.dataset.sex;syncControls();choose(category);
 };
 for(const button of el('mode').children)button.onclick=()=>{
-    mode=button.dataset.mode;syncControls();filter();
+    mode=button.dataset.mode;syncControls();choose(category);
 };
 
 function show(item){
@@ -297,7 +295,6 @@ function show(item){
     el('study-name').textContent=item.title;
     el('study-genre').textContent=item.photo?'':item.label;
     el('study-cue').textContent=item.hint||'';
-    el('credit').textContent=item.credit?item.credit+' \u00b7 CC0':'';
     el('study-number').textContent=(results.indexOf(item)+1)+' / '+results.length;
     decorate(el('save-pose'),item.id);
     for(const id of ['previous-pose','next-pose'])el(id).disabled=results.length<2;
@@ -308,7 +305,7 @@ function show(item){
         delete stage.dataset.file;
         stage.replaceChildren();
     }else{
-        paint(stage,item,mode==='line',true);
+        paint(stage,item,true);
     }
 }
 el('save-pose').onclick=()=>toggle(active.id);
