@@ -1,7 +1,7 @@
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
-import { picture, references } from '/poses/references.6fa9a510ed6f.js?v=2';
+import { picture, references } from '/poses/references.77750116df65.js?v=2';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
@@ -9,6 +9,8 @@ const tr=text=>window.zhLocale.text(text);
 const viewer=el('pose-viewer'), grid=el('study-grid');
 const library=el('library'), status=el('pose-status');
 const stage=el('pose-stage');
+const guide=el('pose-guide'),multi=el('multiple-angles'),slider=el('pose-angle');
+let angle=0,displayed=0,drag=null;
 const categoryLabels={
     standing:tr('Standing'), fashion:tr('Fashion'), glamour:tr('Glamour & pin-up'),
     boudoir:tr('Boudoir'), couples:tr('Couples'), everyday:tr('Everyday'),
@@ -34,6 +36,7 @@ function clearGrid(){
 }
 function resetViewer(){
     active=null;
+    resetAngles();
     delete stage.dataset.file;
     stage.replaceChildren();
     for(const id of ['study-name','study-cue','study-genre','study-number'])el(id).textContent='';
@@ -51,6 +54,7 @@ function deny(updateHeader=true){
     source=account=null;
     poses=[];ideas=[];results=[];
     el('pose-search').value=query='';
+    guide.replaceChildren();multi.setAttribute('aria-pressed','false');
     category='';onlySaved=false;
     el('pose-index').replaceChildren();el('pose-category').replaceChildren();
     for(const id of ['saved-count','pose-title','result-count'])el(id).textContent='';
@@ -104,8 +108,13 @@ function directionCards(catalog){
 }
 function prepare(item){
     item.label=categoryLabels[item.group];
-    if(item.photo)item.title=item.label+' \u00b7 '+String(item.number).padStart(3,'0');
-    item.text=[item.title,item.label,item.group,item.hint,item.keywords].join(' ').toLowerCase();
+    if(item.photo){
+        item.title=item.label+' \u00b7 '+String(item.number).padStart(3,'0');
+        item.guideTitle=tr('Guide')+' '+item.guide;
+        // The cover is the first angle. The remaining originals travel in small batches.
+        item.views=item.angles?.flatMap(([key,count])=>Array.from({length:count},(_,offset)=>({key,offset})));
+    }
+    item.text=[item.title,item.label,item.group,item.hint,item.keywords,item.guideTitle,item.page].join(' ').toLowerCase();
     return item;
 }
 
@@ -118,8 +127,11 @@ async function start(user){
     try {
         const [index,catalog]=await Promise.all([source.index(),source.directions()]);
         if(signal.aborted||account!==user)return;
-        // The private index is grouped by pose and ordered by guide number within each group.
-        poses=index.items.map(prepare);
+        poses=index.map(prepare);
+        guide.replaceChildren(new Option(tr('All guides'),''));
+        for(const n of [...new Set(poses.map(p=>p.guide))].sort((a,b)=>a-b)){
+            guide.add(new Option(tr('Guide')+' '+n,n));
+        }
         ideas=directionCards(catalog).map(prepare);
         syncControls();
         // Leave prior saves intact in Firestore without reviving retired photos or counts.
@@ -155,7 +167,9 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 
 function currentItems(){
     if(mode==='ideas')return ideas;
-    return onlySaved&&sex==='both'?poses.concat(ideas):poses;
+    const anglesOnly=multi.getAttribute('aria-pressed')==='true';
+    const filtered=poses.filter(p=>(!guide.value||p.guide===Number(guide.value))&&(!anglesOnly||p.views));
+    return onlySaved&&sex==='both'&&!guide.value&&!anglesOnly?filtered.concat(ideas):filtered;
 }
 
 function updateCategories(){
@@ -207,27 +221,50 @@ function filter(keep=0){
     clearGrid();
     more(Math.max(30,keep));
 }
-async function paint(target,item,detail=false){
+async function paint(target,item,detail=false,position=0,keep=false){
     if(!source||!target.isConnected)return;
-    const key=detail?item.photo:item.thumb;
+    const key=position?item.photo+'/'+position:detail?item.photo:item.thumb;
     const signal=session.signal;
     target.dataset.file=key;
-    target.replaceChildren();
+    if(!keep)target.replaceChildren();
     // Display the preview immediately while fetching a larger version of the same photo.
-    if(detail&&item.thumb){
+    if(detail&&!keep&&item.thumb){
         const preview=grid.querySelector('[data-file="'+item.thumb+'"] .pose-frame');
         if(preview)target.append(preview.cloneNode(true));
     }
-    const needed=()=>!signal.aborted && target.isConnected && target.dataset.file===key;
+    const needed=()=>!signal.aborted && target.isConnected && target.dataset.file===key &&
+        (!detail || (viewer.open && active===item));
     target.setAttribute('aria-busy','true');
     try{
-        const src=await source.image(key,needed,detail);
+        const src=await source.image(item,needed,detail,position);
         if(!src||!needed())return;
         const frame=picture(item,src);
         if(detail)await frame.firstChild.decode();
-        if(needed())target.replaceChildren(frame);
+        if(!needed())return;
+        target.replaceChildren(frame);
+        if(detail&&item.views){
+            displayed=position;
+            el('angle-error').hidden=true;
+            // Warm the next batch without fetching any other pose's angles.
+            const current=item.views[position-1]?.key;
+            const adjacent=new Set();
+            for(const step of [1,2,3,-1,-2,-3]){
+                const next=position+step;
+                const batch=item.views[next-1]?.key;
+                if(batch&&batch!==current&&!adjacent.has(batch)){
+                    adjacent.add(batch);
+                    source.image(item,()=>viewer.open&&active===item,true,next,true).catch(()=>{});
+                }
+            }
+        }
     } catch {
-        if(needed()&&!target.firstChild)target.textContent=tr('The library could not load. Please reload the page.');
+        if(!needed())return;
+        if(!target.firstChild)target.textContent=tr('The library could not load. Please reload the page.');
+        else if(detail&&item.views){
+            setPosition(displayed);
+            el('angle-error').textContent=tr('The library could not load. Please reload the page.');
+            el('angle-error').hidden=false;
+        }
     } finally {
         if(needed())target.removeAttribute('aria-busy');
     }
@@ -251,7 +288,17 @@ function more(count=30){
             paper.textContent=item.hint;
             detail.textContent+=' · '+tr('Directions');
         }else{
-            if(item.photo)detail.hidden=true;
+            detail.textContent=item.guideTitle;
+            if(item.views){
+                const badge=document.createElement('span');
+                badge.className='angle-badge';
+                badge.title=tr('Multiple angles');
+                badge.append(multi.querySelector('svg').cloneNode(true),String(item.views.length+1));
+                const visual=document.createElement('span');
+                visual.className='study-visual';
+                paper.replaceWith(visual);
+                visual.append(paper,badge);
+            }
             paper.paint=()=>paint(paper,item);
             visible.observe(paper);
         }
@@ -272,6 +319,9 @@ function syncControls(){
         for(const b of el(id).children)b.setAttribute('aria-pressed',String(b.dataset[key]===value));
     }
     el('figures').hidden=mode==='ideas'||new Set(poses.map(item=>item.sex)).size<2;
+    el('guide-tools').hidden=mode==='ideas';
+    multi.hidden=!!guide.value&&!poses.some(p=>p.guide===Number(guide.value)&&p.views);
+    if(multi.hidden)multi.setAttribute('aria-pressed','false');
     el('saved-only').setAttribute('aria-pressed',String(onlySaved));
     if(poses.length)updateCategories();
 }
@@ -279,8 +329,14 @@ el('saved-only').onclick=()=>{
     onlySaved=!onlySaved;
     if(onlySaved){
         mode='images';sex='both';
+        guide.value='';multi.setAttribute('aria-pressed','false');
         el('pose-search').value=query='';
     }
+    syncControls();choose('');
+};
+guide.onchange=()=>{syncControls();choose('');};
+multi.onclick=()=>{
+    multi.setAttribute('aria-pressed',String(multi.getAttribute('aria-pressed')!=='true'));
     syncControls();choose('');
 };
 for(const button of el('figures').children)button.onclick=()=>{
@@ -290,10 +346,53 @@ for(const button of el('mode').children)button.onclick=()=>{
     mode=button.dataset.mode;syncControls();choose(category);
 };
 
+function setPosition(n){
+    angle=n;
+    slider.value=String(n+1);
+    el('angle-count').textContent=(n+1)+' / '+slider.max;
+}
+function resetAngles(){
+    drag=null;
+    angle=displayed=0;
+    stage.classList.remove('has-angles');
+    el('angle-controls').hidden=true;
+    el('angle-count').textContent='';
+    el('angle-error').hidden=true;
+    slider.max=slider.value='1';
+}
+function selectAngle(n){
+    if(!viewer.open||!active?.views)return;
+    const count=active.views.length+1;
+    n=((n%count)+count)%count;
+    if(n===angle)return;
+    setPosition(n);
+    paint(stage,active,true,n,true);
+}
+slider.oninput=()=>selectAngle(slider.valueAsNumber-1);
+el('angle-prev').onclick=()=>selectAngle(angle-1);
+el('angle-next').onclick=()=>selectAngle(angle+1);
+stage.onpointerdown=e=>{
+    if(!active?.views||!e.isPrimary||e.button!==0)return;
+    stage.setPointerCapture(e.pointerId);
+    const step=Math.max(9,Math.min(42,stage.clientWidth/(active.views.length+1)));
+    drag={id:e.pointerId,x:e.clientX,angle,step};
+};
+stage.onpointermove=e=>{
+    if(drag?.id===e.pointerId)selectAngle(drag.angle+Math.round((e.clientX-drag.x)/drag.step));
+};
+stage.onlostpointercapture=()=>{drag=null;};
+
 function show(item){
     active=item;
+    resetAngles();
+    if(item.views){
+        slider.max=String(item.views.length+1);
+        setPosition(0);
+        el('angle-controls').hidden=false;
+        stage.classList.add('has-angles');
+    }
     el('study-name').textContent=item.title;
-    el('study-genre').textContent=item.photo?'':item.label;
+    el('study-genre').textContent=item.guideTitle||item.label;
     el('study-cue').textContent=item.hint||'';
     el('study-number').textContent=(results.indexOf(item)+1)+' / '+results.length;
     decorate(el('save-pose'),item.id);
@@ -316,6 +415,7 @@ el('previous-pose').onclick=()=>move(-1);
 el('next-pose').onclick=()=>move(1);
 el('close-pose').onclick=()=>viewer.close();
 viewer.onkeydown=e=>{
+    if(e.target===slider)return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
         e.preventDefault();move(e.key==='ArrowRight'?1:-1);
     }

@@ -1,5 +1,4 @@
-// The index and both sizes of every photo belong to the same private edition.
-const edition='references-v4';
+const editions=['references-v4','guide-2'];
 
 export function picture(item,src){
     const frame=document.createElement('span');
@@ -15,7 +14,7 @@ export function picture(item,src){
 // Keep the private documents out of offline persistence. All pending work,
 // including queued requests, belongs to one verified admin session.
 export function references(database,user,signal){
-    const pending=new Map(),cache=new Map(),queue=[];
+    const pending=new Map(),cache=new Map(),angles=new Map(),queue=[];
     let running=0;
     async function read(path){
         const token=await user.getIdToken();
@@ -29,6 +28,7 @@ export function references(database,user,signal){
     }
     signal.addEventListener('abort',()=>{
         cache.clear();
+        angles.clear();
         for(const task of queue.splice(0))task.reject(signal.reason);
     },{once:true});
     function drain(){
@@ -41,10 +41,12 @@ export function references(database,user,signal){
             }
             running++;
             read(task.key).then(file=>{
-                const src='data:image/webp;base64,'+file.bytesValue;
-                cache.set(task.key,src);
-                if(cache.size>72)cache.delete(cache.keys().next().value);
-                task.resolve(src);
+                const store=task.batch?angles:cache;
+                const photos=task.batch?file.arrayValue.values:[file];
+                const sources=photos.map(photo=>'data:image/webp;base64,'+photo.bytesValue);
+                store.set(task.key,sources);
+                if(store.size>(task.batch?6:72))store.delete(store.keys().next().value);
+                task.resolve(sources);
             }).catch(task.reject).finally(()=>{
                 running--;
                 pending.delete(task.key);
@@ -52,34 +54,45 @@ export function references(database,user,signal){
             });
         }
     }
+    function load(key,batch,needed,priority){
+        const store=batch?angles:cache;
+        if(store.has(key))return store.get(key);
+        if(pending.has(key)){
+            const existing=queue.find(task=>task.key===key);
+            if(existing){
+                existing.listeners.push(needed);
+                if(priority)queue.unshift(...queue.splice(queue.indexOf(existing),1));
+            }
+            return pending.get(key);
+        }
+        const result=new Promise((resolve,reject)=>{
+            const task={key,batch,resolve,reject,listeners:[needed]};
+            if(priority)queue.unshift(task);
+            else queue.push(task);
+        });
+        pending.set(key,result);
+        drain();
+        return result;
+    }
     return {
         async index(){
-            return JSON.parse((await read(edition)).stringValue);
+            const guides=await Promise.all(editions.map(async (edition,i)=>{
+                const {items}=JSON.parse((await read(edition)).stringValue);
+                return items.map(item=>({...item,guide:i+1,thumb:item.thumb||item.photo}));
+            }));
+            return guides.reverse().flat();
         },
         async directions(){
             return JSON.parse((await read('catalog-v1')).stringValue);
         },
-        async image(id,needed,priority=false){
+        async image(item,needed,detail=false,angle=0,preload=false){
             signal.throwIfAborted();
+            const view=angle?item.views[angle-1]:null;
+            const id=view?view.key:detail?item.photo:item.thumb;
             if(!/^[a-f0-9]{24}$/.test(id))throw Error('Unknown reference');
-            const key=edition+'/images/'+id;
-            if(cache.has(key))return cache.get(key);
-            if(pending.has(key)){
-                const existing=queue.find(task=>task.key===key);
-                if(existing){
-                    existing.listeners.push(needed);
-                    if(priority)queue.unshift(...queue.splice(queue.indexOf(existing),1));
-                }
-                return pending.get(key);
-            }
-            const result=new Promise((resolve,reject)=>{
-                const task={key,resolve,reject,listeners:[needed]};
-                if(priority)queue.unshift(task);
-                else queue.push(task);
-            });
-            pending.set(key,result);
-            drain();
-            return result;
+            const key=editions[item.guide-1]+(view?'/angles/':'/images/')+id;
+            const files=await load(key,!!view,needed,detail&&!preload);
+            return files?.[view?.offset??0];
         }
     };
 }
