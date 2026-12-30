@@ -1,16 +1,12 @@
-// Local selections have a small grid preview and a larger still for the viewer.
-// A retained Mint sheet displays only the second cell of its first row.
-export function imageKey(item,line,detail=false){
-    if(line)return item.line;
-    return item.photo?(detail?item.photo:item.thumb):item.image;
-}
+// The index and both sizes of every photo belong to the same private edition.
+const edition='references-v4';
 
 export function picture(item,src){
     const frame=document.createElement('span');
     const img=new Image();
     img.alt=item.title;
     img.decoding='async';
-    frame.className=item.sheet?'pose-frame sheet':'pose-frame';
+    frame.className='pose-frame';
     img.src=src;
     frame.append(img);
     return frame;
@@ -58,15 +54,15 @@ export function references(database,user,signal){
     }
     return {
         async index(){
-            return JSON.parse((await read('references-v3')).stringValue);
+            return JSON.parse((await read(edition)).stringValue);
         },
         async directions(){
             return JSON.parse((await read('catalog-v1')).stringValue);
         },
-        async image(item,id,needed,priority=false){
+        async image(id,needed,priority=false){
             signal.throwIfAborted();
             if(!/^[a-f0-9]{24}$/.test(id))throw Error('Unknown reference');
-            const key=(item.photo?'references-v3':'references-v2')+'/images/'+id;
+            const key=edition+'/images/'+id;
             if(cache.has(key))return cache.get(key);
             if(pending.has(key)){
                 const existing=queue.find(task=>task.key===key);
