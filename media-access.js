@@ -23,6 +23,7 @@ let ready = false;
 let resolveSession;
 const firstSession = new Promise(resolve => { resolveSession = resolve; });
 let suspended = false;
+let refreshWhenVisible = false;
 const permissions = new Map();
 const permissionLifetime = 45000;
 let epoch = 0;
@@ -68,7 +69,13 @@ async function request(action, item, user, signal, delivery) {
         body: JSON.stringify(payload)
     });
     if (auth.currentUser !== user) throw Error();
-    if (!response.ok) throw Object.assign(Error(), { status: response.status });
+    if (!response.ok) {
+        if (action === 'view' && [401, 403].includes(response.status)) {
+            const entry = permissions.get(user.uid + '/' + item.group);
+            if (entry?.allowed && permissionCurrent(entry)) applyPermission(entry, { allowed: false });
+        }
+        throw Object.assign(Error(), { status: response.status });
+    }
     if (action === 'download' || action === 'view') {
         if (response.headers.get('Content-Type') !== 'image/webp') throw Error();
         const blob = await response.blob();
@@ -78,22 +85,116 @@ async function request(action, item, user, signal, delivery) {
     return response.json();
 }
 
+// These short-lived tab hints are scheduling preferences, never credentials.
+// Restore only after Firebase identifies the same login. Neither a hint nor a
+// successful group check can substitute for the Worker's per-file view check.
+const hintKey = 'zhukov_media_hints_v1';
+const hintLifetime = 30 * 60 * 1000;
+const hints = new Map();
+let hintOwner;
+function restoreHints(user) {
+    hints.clear();
+    hintOwner = user && !user.isAnonymous
+        ? { uid: user.uid, login: user.metadata?.lastSignInTime || '' } : null;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(hintKey));
+        if (!hintOwner || saved?.uid !== hintOwner.uid || saved.login !== hintOwner.login) {
+            sessionStorage.removeItem(hintKey);
+            return;
+        }
+        for (const [group, allowed, at] of saved.groups.slice(-64)) {
+            const age = Date.now() - at;
+            if (/^[a-f0-9-]{36}$/.test(group) && typeof allowed === 'boolean' &&
+                Number.isFinite(at) && age >= 0 && age < hintLifetime) hints.set(group, { allowed, at });
+        }
+    } catch { /* Tab storage is optional. */ }
+}
+
+function remember(group, allowed) {
+    if (!hintOwner) return;
+    hints.delete(group);
+    if (typeof allowed === 'boolean') hints.set(group, { allowed, at: Date.now() });
+    if (hints.size > 64) hints.delete(hints.keys().next().value);
+    try {
+        const groups = Array.from(hints, ([id, hint]) => [id, hint.allowed, hint.at]);
+        sessionStorage.setItem(hintKey, JSON.stringify({ ...hintOwner, groups }));
+    } catch { /* Keep using live checks. */ }
+}
+
+function hintFor(item, user) {
+    const hint = hints.get(item.group);
+    if (hint && user && user === auth.currentUser && user.uid === hintOwner?.uid &&
+        Date.now() - hint.at < hintLifetime) return hint.allowed;
+}
+
+function stopChecks(entry) {
+    clearTimeout(entry.renew);
+    clearTimeout(entry.expire);
+}
+
+function permissionCurrent(entry) {
+    return permissions.get(entry.key) === entry && auth.currentUser === entry.user && !suspended;
+}
+
+function applyPermission(entry, result) {
+    if (!permissionCurrent(entry)) throw Error('Session changed');
+    stopChecks(entry);
+    const wasAllowed = entry.allowed;
+    entry.allowed = result.allowed === true;
+    entry.at = Date.now();
+    entry.value = Promise.resolve(result);
+    remember(entry.item.group, entry.allowed);
+    if (entry.allowed) {
+        // Renew once per collection before expiry, never once per retained image.
+        entry.renew = setTimeout(() => renewPermission(entry), permissionLifetime - 10000);
+        entry.expire = setTimeout(() => {
+            if (!permissionCurrent(entry)) return;
+            permissions.delete(entry.key);
+            // A Flow membership check alone has no private image to retire.
+            if ([...locked.values()].some(state => state.group === entry.item.group))
+                discardGroup(entry.item.group);
+        }, permissionLifetime);
+    } else if (wasAllowed) {
+        discardGroup(entry.item.group);
+    }
+    return result;
+}
+
+async function renewPermission(entry) {
+    if (!permissionCurrent(entry) || document.hidden) return;
+    for (const [img, state] of locked) {
+        if (state.group !== entry.item.group || !state.blob || !img.isConnected) continue;
+        try {
+            const result = await request('access', media(img.getAttribute('src')), entry.user);
+            applyPermission(entry, result);
+        } catch (error) {
+            // Authentication failures revoke immediately. A transient failure
+            // never extends the existing deadline.
+            if (permissionCurrent(entry) && [401, 403, 404].includes(error.status))
+                applyPermission(entry, { allowed: false });
+        }
+        return;
+    }
+}
+
 function access(item, user) {
     if (!user || user.isAnonymous) return Promise.resolve({ allowed: false });
     const key = user.uid + '/' + item.group;
     const cached = permissions.get(key);
     if (cached && Date.now() - cached.at < permissionLifetime) return cached.value;
-    const entry = { at: Date.now() };
-    const value = request('access', item, user).then(result => {
-        entry.allowed = result.allowed === true;
-        return result;
-    }).catch(error => {
-        if (permissions.get(key)?.value === value) permissions.delete(key);
+    if (cached) stopChecks(cached);
+    const entry = { at: Date.now(), key, item, user };
+    entry.value = request('access', item, user).then(result => applyPermission(entry, result)).catch(error => {
+        if (permissions.get(key) === entry) {
+            permissions.delete(key);
+            remember(item.group);
+        }
         throw error;
     });
-    entry.value = value;
     permissions.set(key, entry);
-    return value;
+    if (cached?.allowed && [...locked.values()].some(state => state.group === item.group && state.blob))
+        discardGroup(item.group);
+    return entry.value;
 }
 
 // Keep the full set intact for Sets, the lightbox and editing. Flow may only
@@ -133,7 +234,11 @@ export function createFlowSelection(limit, render) {
         }
         render(items, pending.size > 0 || !ready);
         if (!pending.size) return;
-        const queue = pending.values();
+        // Let the first screen of returning photos render without waiting for
+        // unrelated collections. Only live responses enter the decisions map.
+        const first = decisions.size ? [] : [...pending.values()].filter(item => hintFor(item, user) === true).slice(0, 4);
+        const more = first.length > 0 && first.length < pending.size;
+        const queue = more ? first.values() : pending.values();
         let changed = false;
         async function checkNext() {
             while (id === revision && user === auth.currentUser) {
@@ -146,7 +251,7 @@ export function createFlowSelection(limit, render) {
             }
         }
         Promise.all(Array.from({ length: Math.min(4, pending.size) }, checkNext)).then(() => {
-            if (id === revision && user === auth.currentUser && (changed || !items.length)) select(sets, decisions);
+            if (id === revision && user === auth.currentUser && (changed || more || !items.length)) select(sets, decisions);
         });
     }
     window.addEventListener('media-account-change', () => {
@@ -228,7 +333,35 @@ async function consent(user) {
     return true;
 }
 
+// Leave recently seen, already decoded thumbnails on their original elements.
+// This budget covers offscreen thumbnails only. Full views and downloads never
+// enter it. Removing an element, changing the source or signing out revokes it.
+const parked = new Map();
+const smallDevice = window.innerWidth <= 768 || navigator.deviceMemory <= 4;
+const thumbnailBudget = (smallDevice ? 12 : 24) * 1024 * 1024;
+const thumbnailLimit = smallDevice ? 96 : 160;
+let parkedBytes = 0;
+
+function unpark(img) {
+    parkedBytes -= parked.get(img) || 0;
+    parked.delete(img);
+}
+
+function park(img) {
+    const state = locked.get(img);
+    if (!state || parked.has(img)) return;
+    const clear = img.dataset.paidView === 'clear' && state.path.endsWith('_thumb.webp');
+    if (!img.isConnected || state.user !== auth.currentUser ||
+        (!clear && img.dataset.paidView !== 'locked')) return release(img);
+    const size = state.bytes?.size || 0;
+    parked.set(img, size);
+    parkedBytes += size;
+    while (parked.size > thumbnailLimit || parkedBytes > thumbnailBudget)
+        release(parked.keys().next().value);
+}
+
 function release(img) {
+    unpark(img);
     const state = locked.get(img);
     if (!state) return;
     locked.delete(img);
@@ -240,6 +373,32 @@ function release(img) {
         else img.removeAttribute('srcset');
     }
     if (state.blob) URL.revokeObjectURL(state.blob);
+}
+
+function discardGroup(group) {
+    let lightboxChanged = false;
+    for (const [img, state] of [...locked]) {
+        if (state.group !== group) continue;
+        const offscreen = parked.has(img);
+        release(img);
+        if (img === image) lightboxChanged = true;
+        else if (!offscreen && !state.flow && !document.hidden) reveal(img);
+    }
+    for (const offer of document.querySelectorAll('[data-offer-group="' + group + '"]')) {
+        offer.hidden = false;
+        if (offers.has(offer)) visible.observe(offer);
+    }
+    if (lightboxChanged) {
+        active = null;
+        button.hidden = true;
+        epoch++;
+    }
+    if (document.hidden) {
+        refreshWhenVisible = true;
+    } else {
+        window.dispatchEvent(new Event('media-account-change'));
+        if (lightboxChanged) refresh();
+    }
 }
 
 // Deduplicate simultaneous requests only. Every new view is still checked
@@ -258,6 +417,7 @@ async function privateView(item, user, state) {
     const flight = inFlight.get(key);
     flight.readers++;
     state.cancelRequest = () => {
+        state.cancelRequest = null;
         if (--flight.readers || inFlight.get(key) !== flight) return;
         inFlight.delete(key);
         flight.controller.abort();
@@ -412,7 +572,7 @@ function paintPreview(img, state, preview) {
     function loaded() {
         if (locked.get(img) !== state || img.currentSrc !== (preview || api + state.path) || !img.naturalWidth) return;
         state.cancelLoad();
-        img.dataset.paidView = state.denied ? 'locked' : 'preview';
+        img.dataset.paidView = state.denied || state.lastDenied ? 'locked' : 'preview';
     }
     state.cancelLoad = () => {
         img.removeEventListener('load', loaded);
@@ -426,13 +586,14 @@ function paintPreview(img, state, preview) {
 }
 
 function deny(img, state) {
+    state.cancelRequest?.();
     if (state.flow) {
         img.dispatchEvent(new Event('media-unavailable', { bubbles: true }));
         return;
     }
     if (state.blob) {
         release(img);
-        state = { path: state.path };
+        state = { path: state.path, group: state.group, user: state.user };
         locked.set(img, state);
     }
     state.denied = true;
@@ -452,10 +613,19 @@ function authorizedThumb(item, user) {
 async function reveal(img) {
     const item = media(img.getAttribute('src'));
     if (suspended || !item?.paid || !img.isConnected) return;
-    if (locked.get(img)?.path === item.path) return;
+    const previous = locked.get(img);
+    if (previous?.path === item.path) {
+        if (!parked.has(img)) return;
+        unpark(img);
+        const user = auth.currentUser;
+        const entry = user && permissions.get(user.uid + '/' + item.group);
+        if (previous.user === user && (!user || user.isAnonymous ||
+            (entry && Date.now() - entry.at < permissionLifetime &&
+                entry.allowed === (img.dataset.paidView === 'clear')))) return;
+    }
     release(img);
     const flow = !!img.closest('#flow-container') || img.hasAttribute('data-flow');
-    const state = { path: item.path, flow };
+    const state = { path: item.path, group: item.group, flow };
     locked.set(img, state);
 
     // Start the safe preview even before Firebase resolves. A lightbox with an
@@ -468,19 +638,30 @@ async function reveal(img) {
     const current = () => locked.get(img) === state && auth.currentUser === user &&
         img.isConnected && media(img.getAttribute('src'))?.path === item.path;
     if (!current()) return;
+    const hint = hintFor(item, user);
+    state.lastDenied = hint === false;
+    if (state.lastDenied && img.dataset.paidView === 'preview') img.dataset.paidView = 'locked';
     try {
-        const permission = await access(item, user);
+        const check = access(item, user);
+        // Returning viewers can overlap two independently authorized requests.
+        // Never paint a private byte unless both have succeeded in this session.
+        const earlyView = hint === true && !flow && item.path.endsWith('_thumb.webp')
+            ? privateView(item, user, state).catch(() => null) : null;
+        const permission = await check;
         if (!current()) return;
-        if (!permission.allowed) return deny(img, state);
+        if (permission.allowed !== true) return deny(img, state);
+        state.lastDenied = false;
+        if (img.dataset.paidView === 'locked') img.dataset.paidView = 'preview';
         for (const offer of document.querySelectorAll('[data-offer-group="' + item.group + '"]')) offer.hidden = true;
         // Flow gets a placeholder only after this account's access is confirmed.
         if (flow) showPreview(img, state);
         // Fetch the larger view while the lightbox paints its authorized thumbnail.
         const [blob] = await Promise.all([
-            privateView(item, user, state),
+            earlyView || privateView(item, user, state),
             thumb ? displayPrivate(img, state, thumb, current) : undefined
         ]);
         if (!current()) return;
+        if (!blob) return deny(img, state);
         await displayPrivate(img, state, blob, current);
     } catch {
         if (current()) deny(img, state);
@@ -497,17 +678,24 @@ export function watchOffer(button, url) {
     visible.observe(button);
 }
 
+function checkOffer(target) {
+    visible.unobserve(target);
+    const item = offers.get(target);
+    const user = auth.currentUser;
+    if (hintFor(item, user) === true) target.hidden = true;
+    access(item, user).then(({ allowed }) => {
+        if (user === auth.currentUser && target.isConnected) target.hidden = allowed === true;
+    }).catch(() => {
+        if (user === auth.currentUser && target.isConnected) target.hidden = false;
+    });
+}
+
 const visible = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) {
         if (offers.has(target)) {
-            if (!isIntersecting || !ready || suspended) continue;
-            visible.unobserve(target);
-            const user = auth.currentUser;
-            access(offers.get(target), user).then(({ allowed }) => {
-                if (user === auth.currentUser && target.isConnected) target.hidden = !!allowed;
-            }).catch(() => {});
+            if (isIntersecting && ready && !suspended) checkOffer(target);
         } else if (isIntersecting) reveal(target);
-        else release(target);
+        else park(target);
     }
 }, { rootMargin: '750px 140px' });
 
@@ -742,7 +930,10 @@ function clearPrivate() {
     active = null;
     dialog?.close();
     button.hidden = true;
+    for (const entry of permissions.values()) stopChecks(entry);
     permissions.clear();
+    hints.clear();
+    hintOwner = null;
     previews.clear();
     document.querySelectorAll('[data-offer-group]').forEach(node => { node.hidden = false; });
     for (const { controller } of inFlight.values()) controller.abort();
@@ -754,6 +945,8 @@ function resume() {
     // The first notification completes pending public previews. Later account
     // changes must still revoke every private URL and cancel in-flight views.
     if (ready) clearPrivate();
+    refreshWhenVisible = false;
+    restoreHints(auth.currentUser);
     ready = true;
     resolveSession();
     if (suspended) return;
@@ -764,6 +957,13 @@ function resume() {
     document.querySelectorAll(paidSelector).forEach(track);
     refresh();
 }
+// A backgrounded tab may have missed its renewal deadline. Revalidate before
+// reusing anything that expired, even if the browser throttled its timers.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden || suspended || !ready) return;
+    if (refreshWhenVisible || [...permissions.values()].some(entry =>
+        entry.allowed && Date.now() - entry.at >= permissionLifetime)) resume();
+});
 onAuthStateChanged(auth, resume);
 window.addEventListener('pagehide', () => { suspended = true; clearPrivate(); });
 window.addEventListener('pageshow', event => { if (event.persisted) { suspended = false; resume(); } });

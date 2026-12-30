@@ -1,6 +1,6 @@
 import { galleryStats } from "./gallery-stats.js?v=1";
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
-import { addSetDownload, setPhotoSource } from "../media-access.js?v=5";
+import { addSetDownload, setPhotoSource, watchOffer } from "../media-access.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -1246,7 +1246,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (editor) {
                 editor.editPrice(tools);
                 coverTools.editCover(tools, categoryId, setData);
-            } else if (!isAdmin && setData) showOffer(tools, categoryId, setData);
+            } else if (!isAdmin && setData) {
+                showOffer(tools, categoryId, setData);
+                const offer = tools.querySelector('[data-offer-group]');
+                if (offer) watchOffer(offer, currentUrls.find(isLocked));
+            }
             if (!/^moodboard_images$/i.test(categoryId)) {
                 addSetDownload(tools, categoryId, () => categoryName, () => currentUrls);
             }
