@@ -64,7 +64,7 @@ function placement(elements,ratio){
 const string=stringValue=>({stringValue});
 const array=values=>({arrayValue:{values}});
 const key=()=>crypto.randomUUID().replaceAll('-','');
-export async function placePose({board,title,user,signal,src,ratio}){
+export async function placePose({board,title,user,signal,src,ratio,position}){
     if(!user||!src.startsWith('data:image/webp;base64,')||!(ratio>0))throw Error('Missing frame');
     const id=board?.id||key(),frame=key();
     const name=root+'/moodboards/'+id;
@@ -76,6 +76,7 @@ export async function placePose({board,title,user,signal,src,ratio}){
         precondition={updateTime:doc.updateTime};
     }
     const coords=placement(elements,ratio);
+    if(position)Object.assign(coords,position);
     const item={id:string('pose_'+frame),type:string('image'),poseFrame:string(frame)};
     for(const [k,v] of Object.entries(coords))item[k]={integerValue:String(v)};
     const now=string(new Date().toISOString());
@@ -94,7 +95,7 @@ export async function placePose({board,title,user,signal,src,ratio}){
             {fieldPath:'poseFrameIds',appendMissingElements:{values:[string(frame)]}}
          ]}
     ]});
-    return id;
+    return {id,element:{id:item.id.stringValue,type:'image',poseFrame:frame,...coords}};
 }
 
 export async function readPoseFrame(boardId,frame,user,signal){

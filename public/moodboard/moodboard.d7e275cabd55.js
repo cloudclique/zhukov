@@ -4,8 +4,9 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, onSnaps
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
-import { canvasImages } from '/moodboard/canvas-images.12b90c7821f0.js?v=1';
-import { removeBoardFrames } from '/moodboard/pose-frames.f42c8892a6ae.js?v=1';
+import { canvasImages, canvasSource } from '/moodboard/canvas-images.2caf127effd7.js?v=2';
+import { removeBoardFrames } from '/moodboard/pose-frames.65b05dbdd1ec.js?v=2';
+import { boardUpload } from '/moodboard/image-size.fecb9510172b.js?v=1';
 
 // Initialize Firebase Auth
 const auth = getAuth(app);
@@ -106,6 +107,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const toolEraser = document.getElementById('tool-eraser');
     const toolAddText = document.getElementById('tool-add-text');
     const toolAddPhoto = document.getElementById('tool-add-photo');
+    const toolAddPose = document.getElementById('tool-add-pose');
+    const poseLibrary = document.getElementById('board-pose-library');
+    const poseStatus = document.getElementById('board-poses-status');
     const btnClearDrawing = document.getElementById('btn-clear-drawing');
     const penOptionsDrawer = document.getElementById('pen-options-drawer');
     const eraserOptionsDrawer = document.getElementById('eraser-options-drawer');
@@ -290,7 +294,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Auth Management ---
     onAuthStateChanged(auth, async (user) => {
-        if (currentUser !== user) images.clearFrames();
+        if (currentUser !== user) {
+            endPosePicker();
+            toolAddPose.hidden = true;
+            currentIsAdmin = false;
+            images.clearFrames();
+        }
         currentUser = user;
         const targetBoardFromUrl = getBoardIdFromUrl();
 
@@ -408,6 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
         switch (action.type) {
             case 'ADD_ELEMENT': {
                 activeBoardData.elements = (activeBoardData.elements || []).filter(el => el.id !== action.element.id);
+                selectedElementIds.delete(action.element.id);
                 if (selectedElementId === action.element.id) {
                     selectedElementId = null;
                 }
@@ -1477,6 +1487,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // ONLY admin can change the name of a moodboard, description, and who the collaborators are
         const canEditSettings = Boolean(currentUser && currentIsAdmin);
+        toolAddPose.hidden = !canEditSettings || activeBoardId.startsWith('local_');
+        if (toolAddPose.hidden) endPosePicker();
 
         const isPublicView = !canEditCanvas && (data.viewViaUrl === true || data.viewViaUrl === 'true');
 
@@ -1603,6 +1615,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const openMoodboard = (boardId) => {
+        endPosePicker();
         const generation = ++boardGeneration;
         images.clearFrames();
         cancelElementGesture();
@@ -1746,6 +1759,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const exitBoardToDashboard = async () => {
+        endPosePicker();
         boardGeneration++;
         images.clearFrames();
         moodboardLoader.hide();
@@ -2040,6 +2054,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const handleTouchStartGlobal = (e) => {
+        if (poseLibrary.open) return;
         for (let i = 0; i < e.changedTouches.length; i++) {
             const touch = e.changedTouches[i];
             activeTouches.set(touch.identifier, { x: touch.clientX, y: touch.clientY });
@@ -2147,6 +2162,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Viewport Panning Drag (Middle click, Spacebar + Click, or Move Tool)
     let isSpacePressed = false;
     window.addEventListener('keydown', (e) => {
+        if (poseLibrary.open) return;
         if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
             isSpacePressed = true;
             canvasViewport.classList.add('is-panning');
@@ -3112,7 +3128,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- DOM Elements Rendering with In-Place Element Recycling (Eliminates Image Flickering) ---
     const canvasNodes = new Map();
-    const renderCanvasElements = (elements = []) => {
+    const renderCanvasElements = (elements = [], placed = null) => {
         const activeEl = document.activeElement;
         const isEditingText = activeEl && activeEl.classList.contains('editable-text');
         const activeEditingId = isEditingText && activeEl.closest('.board-element') ? 
@@ -3277,7 +3293,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             elementsContainer.appendChild(el);
             canvasNodes.set(el.dataset.id, el);
-            if (item.type === 'image') images.set(el.querySelector('img'), item, activeBoardId);
+            if (item.type === 'image') images.set(el.querySelector('img'), item, activeBoardId, placed);
         });
 
         // Also update selection visuals & bounding box
@@ -3986,8 +4002,92 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
 
+    // Load only the localized library UI on first use. Role checks and private
+    // requests stay in the shared pose viewer and end when the picker closes.
+    let poseModule, poseSession;
+    async function loadPoseLibrary() {
+        const content = document.getElementById('board-poses-content');
+        const response = await fetch(window.zhLocale.path('/poses/'), { mode: 'same-origin' });
+        if (!response.ok) throw Error('Pose library unavailable');
+        const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const studies = html.getElementById('studies');
+        if (!studies?.querySelector('#board-picker')) throw Error('Missing pose controls');
+        const style = document.createElement('link');
+        style.rel = 'stylesheet';
+        style.href = '/poses/poses.7a0440a26d40.css?v=5';
+        await new Promise((resolve, reject) => {
+            style.onload = resolve;
+            style.onerror = () => { style.remove(); reject(Error('Pose styles unavailable')); };
+            document.head.append(style);
+        });
+        content.replaceChildren(studies);
+        return import('/poses/poses.3ced358d4878.js?v=6');
+    }
+
+    function endPosePicker() {
+        poseSession?.dispose?.();
+        poseSession = null;
+        if (poseLibrary.open) poseLibrary.close();
+    }
+    document.getElementById('close-board-poses').onclick = endPosePicker;
+    poseLibrary.onclose = () => { if (!poseLibrary.open) endPosePicker(); };
+    poseLibrary.onclick = event => {
+        if (event.target !== poseLibrary) return;
+        const r = poseLibrary.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
+            endPosePicker();
+    };
+    toolAddPose.onclick = async () => {
+        if (toolAddPose.hidden || !activeBoardCanEdit || !currentIsAdmin || !activeBoardData || poseLibrary.open) return;
+        const user = currentUser;
+        const gen = boardGeneration;
+        const board = { id: activeBoardId, title: activeBoardData.title, shared: activeBoardData.viewViaUrl === true };
+        const session = poseSession = {};
+        const current = () => poseSession === session && poseLibrary.open && gen === boardGeneration &&
+            currentIsAdmin && activeBoardCanEdit && user === currentUser && user === auth.currentUser && activeBoardId === board.id;
+        stopViewportAnimation();
+        document.getElementById('pose-board-name').textContent = board.title || window.zhLocale.text('Untitled Board');
+        poseStatus.hidden = false;
+        poseStatus.textContent = window.zhLocale.text('Loading poses…');
+        poseLibrary.showModal();
+        poseLibrary.scrollTop = 0;
+        try {
+            poseModule ??= loadPoseLibrary();
+            const { browseForBoard } = await poseModule;
+            if (!current()) return;
+            poseStatus.hidden = true;
+            session.dispose = browseForBoard({
+                user, board,
+                async prepare(ratio) {
+                    if (!current()) throw Error('Board changed');
+                    if (await cleanAndSaveBoard(true) === false) throw Error('Board save failed');
+                    if (!current() || board.shared !== (activeBoardData.viewViaUrl === true)) throw Error('Board changed');
+                    const rect = canvasViewport.getBoundingClientRect();
+                    const center = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    const h = Math.min(1200, rect.height * .45 / viewportScale, rect.width * .72 / viewportScale / ratio);
+                    return { width: Math.round(h * ratio), height: Math.round(h),
+                        x: Math.round(center.x - h * ratio / 2), y: Math.round(center.y - h / 2) };
+                },
+                placed(item, src) {
+                    if (!current()) return;
+                    endPosePicker();
+                    // The atomic append may already have arrived via the live listener.
+                    if (!activeBoardData.elements.some(el => el.id === item.id)) activeBoardData.elements.push(item);
+                    recordAction({ type: 'ADD_ELEMENT', element: { ...item } });
+                    setTool('select');
+                    renderCanvasElements(activeBoardData.elements, { frame: item.poseFrame, src });
+                    selectElement(item.id);
+                    showToast('Pose added to moodboard.');
+                }
+            });
+        } catch {
+            poseModule = null;
+            if (current()) poseStatus.textContent = window.zhLocale.text('The library could not load. Please reload the page.');
+        }
+    };
+
     // Add Image Element Helper (Calculates Exact Natural Aspect Ratio & Viewport Scale)
-    const insertImageElement = (imageUrl) => {
+    const insertImageElement = (imageUrl, thumbUrl) => {
         if (!imageUrl) return;
 
         if (!activeBoardData) {
@@ -3996,8 +4096,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const img = new Image();
-        // Do NOT use crossOrigin='anonymous' to avoid CORS rejections on external image hosts
+        const preview = canvasSource(imageUrl, thumbUrl);
+        const boardId = activeBoardId;
         img.onload = () => {
+            if (boardId !== activeBoardId || !activeBoardCanEdit) return;
             const naturalW = img.naturalWidth || 800;
             const naturalH = img.naturalHeight || 600;
             const aspect = naturalW / naturalH;
@@ -4022,6 +4124,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: newId,
                 type: 'image',
                 content: imageUrl,
+                ...(thumbUrl && thumbUrl !== canvasSource(imageUrl) && thumbUrl !== imageUrl ? { thumbUrl } : {}),
                 x: Math.round(centerPos.x - elementW / 2),
                 y: Math.round(centerPos.y - elementH / 2),
                 width: Math.round(elementW),
@@ -4041,6 +4144,12 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         img.onerror = () => {
+            if (boardId !== activeBoardId || !activeBoardCanEdit) return;
+            if (img.getAttribute('src') !== imageUrl) {
+                thumbUrl = null;
+                img.src = imageUrl;
+                return;
+            }
             const centerPos = screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
             const newId = 'elem_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
             const newItem = {
@@ -4064,7 +4173,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast('Photo placed onto moodboard.');
         };
 
-        img.src = imageUrl;
+        img.src = preview;
     };
 
     // --- Photoshoot Library & Image Inserter Modal ---
@@ -4091,7 +4200,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = e.target.closest('.picker-photo-card');
         if (!card) return;
         e.stopPropagation();
-        insertImageElement(card.dataset.url);
+        insertImageElement(card.dataset.url, card.querySelector('img')?.getAttribute('src'));
     });
 
     // Load Photoshoots with Role Permissions
@@ -4114,7 +4223,7 @@ document.addEventListener('DOMContentLoaded', () => {
             singleSnap.forEach(docSnap => {
                 const data = docSnap.data();
                 if (data.url) {
-                    const thumb = data.thumbUrl || data.thumbnailUrl || (typeof data.url === 'string' && data.url.endsWith('.webp') && !data.url.endsWith('_thumb.webp') ? data.url.replace(/\.webp$/, '_thumb.webp') : null);
+                    const thumb = canvasSource(data.url, data.thumbUrl || data.thumbnailUrl);
                     allPhotos.push({
                         url: data.url,
                         thumbUrl: thumb || data.url,
@@ -4142,7 +4251,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (data.urls && Array.isArray(data.urls)) {
                     data.urls.forEach(url => {
-                        const thumb = setThumbUrls[url] || (typeof url === 'string' && url.endsWith('.webp') && !url.endsWith('_thumb.webp') ? url.replace(/\.webp$/, '_thumb.webp') : null);
+                        const thumb = canvasSource(url, setThumbUrls[url]);
                         allPhotos.push({
                             url: url,
                             thumbUrl: thumb || url,
@@ -4238,21 +4347,14 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     };
 
-    // --- Helper: Optimize Pinterest Image to ~720px tier (736x) ---
-    const optimizePinterestImage = (imgUrl) => {
-        if (!imgUrl || typeof imgUrl !== 'string' || !imgUrl.includes('pinimg.com')) return imgUrl;
-        // Standard Pinterest ~720px tier is 736x (736px on the longest/width edge)
-        return imgUrl.replace(/\/(?:236x|474x|564x|1200x|originals)\//i, '/736x/');
-    };
-
-    // --- Helper: Resolve Pinterest Page / Pin URL to Direct ~720px Image ---
+    // Keep the source link so a missing smaller rendition can fall back to it.
     const resolvePinterestImage = async (rawUrl) => {
         let url = (rawUrl || '').trim();
         if (!url) throw new Error('Please enter or paste a valid URL.');
 
         // 1. Direct Pinterest image CDN URL
         if (/i\.pinimg\.com\//i.test(url)) {
-            return optimizePinterestImage(url);
+            return url;
         }
 
         // 2. Resolve Pinterest pin or short link (pin.it or pinterest.com/pin/...)
@@ -4263,7 +4365,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const json = await res.json();
                 const extractedImg = json?.data?.image?.url;
                 if (extractedImg) {
-                    return optimizePinterestImage(extractedImg);
+                    return extractedImg;
                 }
             }
         } catch (err) {
@@ -4280,7 +4382,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (proxyRes.ok) {
                     const oembedData = await proxyRes.json();
                     if (oembedData?.thumbnail_url) {
-                        return optimizePinterestImage(oembedData.thumbnail_url);
+                        return oembedData.thumbnail_url;
                     }
                 }
             } catch (e) {
@@ -4372,7 +4474,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         resolve();
                     }
                 };
-                testImg.src = finalImageUrl;
+                testImg.src = canvasSource(finalImageUrl);
             });
 
             // Insert element onto canvas
@@ -4384,9 +4486,6 @@ document.addEventListener('DOMContentLoaded', () => {
             updateUrlPreview(null);
             if (btnClearUrlInput) btnClearUrlInput.style.display = 'none';
 
-            if (isPinterest) {
-                showToast('Pinterest image placed onto moodboard in original resolution!');
-            }
         } catch (err) {
             console.error('Error inserting URL image:', err);
             showUrlStatus(err.message || 'Failed to load image. Please check the URL.', 'error');
@@ -4525,76 +4624,20 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (isPinterestUrl(val)) {
-                showUrlStatus('📌 Pinterest link detected — will automatically fetch highest resolution original image on insert.', 'info');
+                showUrlStatus('Pinterest link detected.', 'info');
                 if (/i\.pinimg\.com\//i.test(val)) {
-                    updateUrlPreview(val, 'Pinterest CDN');
+                    updateUrlPreview(canvasSource(val), 'Pinterest CDN');
                 }
             } else if (/\.(?:jpe?g|png|webp|gif|svg)(?:\?.*)?$/i.test(val)) {
                 hideUrlStatus();
                 previewDebounceTimer = setTimeout(() => {
-                    updateUrlPreview(val, 'Direct Image');
+                    updateUrlPreview(canvasSource(val), 'Direct Image');
                 }, 300);
             } else {
                 hideUrlStatus();
             }
         });
     }
-
-    // --- Helper: Client-Side Image Downscaling to ~720px on the Long Side ---
-    const optimizeImageTo720 = (file, maxDimension = 720) => {
-        return new Promise((resolve) => {
-            if (!file || !file.type.startsWith('image/')) {
-                return resolve(file);
-            }
-            // Preserve GIFs and SVGs without raster resizing
-            if (file.type === 'image/gif' || file.type === 'image/svg+xml') {
-                return resolve(file);
-            }
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    let width = img.naturalWidth || img.width;
-                    let height = img.naturalHeight || img.height;
-
-                    // If image is already within 720px on the long side, keep original
-                    if (width <= maxDimension && height <= maxDimension) {
-                        return resolve(file);
-                    }
-
-                    // Scale down preserving aspect ratio so the longest side is maxDimension (720px)
-                    if (width > height) {
-                        height = Math.round(height * (maxDimension / width));
-                        width = maxDimension;
-                    } else {
-                        width = Math.round(width * (maxDimension / height));
-                        height = maxDimension;
-                    }
-
-                    const canvas = document.createElement('canvas');
-                    canvas.width = width;
-                    canvas.height = height;
-                    const ctx = canvas.getContext('2d');
-                    ctx.imageSmoothingEnabled = true;
-                    ctx.imageSmoothingQuality = 'high';
-                    ctx.drawImage(img, 0, 0, width, height);
-
-                    canvas.toBlob((blob) => {
-                        if (blob) {
-                            resolve(blob);
-                        } else {
-                            resolve(file);
-                        }
-                    }, 'image/webp', 0.85);
-                };
-                img.onerror = () => resolve(file);
-                img.src = e.target.result;
-            };
-            reader.onerror = () => resolve(file);
-            reader.readAsDataURL(file);
-        });
-    };
 
     // Helper: Save uploaded image URL to the archived photoshoot set 'moodboard_images'
     async function saveMoodboardImageToArchivedSet(imageUrl) {
@@ -4630,7 +4673,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Process local image upload: resize/optimize to 720px -> Cloudflare R2 (moodboards bucket) -> Firestore archived set 'moodboard_images' -> canvas insertion
+    // Upload a lightweight reference and archive its URL for reuse.
     const processLocalMoodboardImageUpload = async (file) => {
         if (!file) return;
         if (!file.type || !file.type.startsWith('image/')) {
@@ -4641,11 +4684,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (uploadStatusText) {
             uploadStatusText.style.display = 'block';
             uploadStatusText.style.color = 'var(--mb-accent)';
-            uploadStatusText.textContent = 'Optimizing & resizing image to 720px...';
+            uploadStatusText.textContent = 'Optimizing image…';
         }
 
         try {
-            const optimizedBlob = await optimizeImageTo720(file, 720);
+            const optimizedBlob = await boardUpload(file);
 
             if (uploadStatusText) {
                 uploadStatusText.textContent = 'Uploading to Cloudflare (moodboards bucket)...';
@@ -4969,12 +5012,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Clean Non-Existent/Empty Drawings and Firestore Persistence ---
-    const cleanAndSaveBoard = async () => {
+    let savingBoard;
+    const cleanAndSaveBoard = async (waitForSave = false) => {
         if (!activeBoardId || !activeBoardData) return;
         if (!activeBoardCanEdit) return;
         // A read-only visit or a second lifecycle event must never write an old
         // layout over a newly added pose or a collaborator's work.
-        if (saveTimeout === null) return;
+        if (saveTimeout === null) return waitForSave && savingBoard?.id === activeBoardId ? savingBoard.result : undefined;
         clearTimeout(saveTimeout);
         saveTimeout = null;
         // Clean out any empty strokes (< 2 points) or invalid drawings
@@ -5000,9 +5044,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (currentIsAdmin && activeBoardData.trustedEmails) {
                 updatePayload.trustedEmails = activeBoardData.trustedEmails;
             }
-            await updateDoc(boardRef, updatePayload);
+            const result = updateDoc(boardRef, updatePayload).catch(err => {
+                console.error("Error persisting cleaned moodboard:", err);
+                return false;
+            });
+            savingBoard = { id: activeBoardId, result };
+            const saved = await result;
+            if (savingBoard?.result === result) savingBoard = null;
+            return saved;
         } catch (err) {
             console.error("Error persisting cleaned moodboard:", err);
+            return false;
         }
     };
 
@@ -5010,6 +5062,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.hidden) cleanAndSaveBoard();
     });
     window.addEventListener('pagehide', () => {
+        endPosePicker();
         images.clearFrames();
         cleanAndSaveBoard();
     });

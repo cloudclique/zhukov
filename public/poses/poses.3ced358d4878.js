@@ -2,11 +2,14 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signO
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
 import { picture, references } from '/poses/references.8ae173b72d09.js?v=3';
-import { boardChoices, placePose } from '/moodboard/pose-frames.f42c8892a6ae.js?v=1';
+import { boardChoices, placePose } from '/moodboard/pose-frames.65b05dbdd1ec.js?v=2';
+import { boardPose } from '/moodboard/image-size.fecb9510172b.js?v=1';
 import { invalidateCache } from '../site-cache.js';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
+const boardLibrary=el('board-pose-library');
+let destination=null;
 const tr=text=>window.zhLocale.text(text);
 const viewer=el('pose-viewer'), grid=el('study-grid');
 const library=el('library'), status=el('pose-status');
@@ -66,7 +69,7 @@ function deny(updateHeader=true){
     for(const id of ['saved-count','pose-title','result-count'])el(id).textContent='';
     sex='both';mode='images';syncControls();
     setStatus(tr('Administrator access required.'));
-    if(updateHeader)window.updateHeaderAuthState?.(auth.currentUser,false);
+    if(updateHeader&&!boardLibrary)window.updateHeaderAuthState?.(auth.currentUser,false);
 }
 
 function report(){
@@ -126,19 +129,19 @@ function prepare(item){
 
 async function start(user){
     account=user;
-    window.updateHeaderAuthState?.(user,true,true);
+    if(!boardLibrary)window.updateHeaderAuthState?.(user,true,true);
     const {signal}=session=new AbortController();
     source=references(database,user,signal);
     setStatus(tr('Loading poses…'));
     try {
-        const [index,catalog]=await Promise.all([source.index(),source.directions()]);
+        const [index,catalog]=await Promise.all([source.index(),boardLibrary?null:source.directions()]);
         if(signal.aborted||account!==user)return;
         poses=index.map(prepare);
         guide.replaceChildren(new Option(tr('All guides'),''));
         for(const n of [...new Set(poses.map(p=>p.guide))].sort((a,b)=>a-b)){
             guide.add(new Option(tr('Guide')+' '+n,n));
         }
-        ideas=directionCards(catalog).map(prepare);
+        ideas=catalog?directionCards(catalog).map(prepare):[];
         syncControls();
         // Leave prior saves intact in Firestore without reviving retired photos or counts.
         const available=new Set([...poses,...ideas].map(item=>item.id));
@@ -153,23 +156,39 @@ async function start(user){
         deny();setStatus(tr('The library could not load. Please reload the page.'));
     }
 }
-onAuthStateChanged(auth,user=>{
+function watchRole(user){
     stopRole?.();deny(!user||user.isAnonymous);
     if(!user||user.isAnonymous)return;
     setStatus(tr('Checking access…'));
     stopRole=onSnapshot(doc(db,'users',user.uid),{includeMetadataChanges:true},snap=>{
-        if(auth.currentUser!==user)return;
+        if(auth.currentUser!==user||(boardLibrary&&!destination))return;
         if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
         if(snap.data()?.role!=='admin')deny();
         else if(user!==account)start(user);
     },deny);
-});
-document.addEventListener('click',e=>{
-    if(e.target.closest('#login-btn-header'))signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>{});
-    if(e.target.closest('#logout-btn'))signOut(auth);
-});
-window.addEventListener('pagehide',()=>{stopRole?.();deny(false);});
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+}
+if(!boardLibrary){
+    onAuthStateChanged(auth,watchRole);
+    document.addEventListener('click',e=>{
+        if(e.target.closest('#login-btn-header'))signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>{});
+        if(e.target.closest('#logout-btn'))signOut(auth);
+    });
+    window.addEventListener('pagehide',()=>{stopRole?.();deny(false);});
+    window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+}
+
+// The board hosts the same library, with one fixed destination and no text-only ideas.
+export function browseForBoard(context){
+    if(!boardLibrary?.open||auth.currentUser!==context.user)return;
+    destination=context;
+    el('mode').hidden=true;
+    watchRole(context.user);
+    return ()=>{
+        destination=null;
+        stopRole?.();stopRole=null;
+        deny(false);
+    };
+}
 
 function currentItems(){
     if(mode==='ideas')return ideas;
@@ -468,7 +487,7 @@ addPose.onclick=async()=>{
     const img=stage.querySelector('img');
     if(!img?.naturalWidth||!account||active?.idea||addPose.disabled)return;
     // Capture the decoded frame on screen, never a pending slider position or a batch.
-    const job=selection={user:account,signal:session.signal,src:img.src,ratio:img.naturalWidth/img.naturalHeight};
+    const job=selection={user:account,signal:session.signal,src:img.src,ratio:img.naturalWidth/img.naturalHeight,destination};
     picker.querySelector('img').src=job.src;
     picker.querySelector('.picked-pose span').textContent=[active.guideTitle,active.title,active.views?el('angle-count').textContent:''].filter(Boolean).join(' · ');
     openTarget.hidden=true;
@@ -478,6 +497,14 @@ addPose.onclick=async()=>{
     createTitle.disabled=false;
     target.replaceChildren(new Option(tr('Loading moodboards…'),''));
     picker.showModal();
+    if(job.destination){
+        const board=job.destination.board;
+        job.choices=[board];
+        target.replaceChildren(new Option(board.title||tr('Untitled Board'),board.id));
+        sharing();
+        confirmPlace.focus();
+        return;
+    }
     try {
         const choices=await boardChoices(job.user,job.signal);
         if(selection!==job)return;
@@ -504,9 +531,17 @@ el('place-pose').onsubmit=async e=>{
     confirmPlace.disabled=target.disabled=createTitle.disabled=true;
     el('place-status').textContent=tr('Saving…');
     try{
-        const id=await placePose({...job,board,title});
+        const src=await boardPose(stage.querySelector('img'),job.src);
+        if(selection!==job||auth.currentUser!==job.user)return;
+        const position=await job.destination?.prepare(job.ratio);
+        if(selection!==job||auth.currentUser!==job.user)return;
+        const {id,element}=await placePose({...job,board,title,src,position});
         invalidateCache('moodboard_dashboard_');
         invalidateCache('moodboard_board_'+id);
+        if(job.destination){
+            job.destination.placed(element,src);
+            return;
+        }
         if(selection!==job)return;
         confirmPlace.hidden=target.hidden=createTitle.hidden=true;
         el('sharing-hint').textContent='';
@@ -520,6 +555,6 @@ el('place-pose').onsubmit=async e=>{
             confirmPlace.disabled=false;
         }
     }finally{
-        if(selection===job)target.disabled=createTitle.disabled=false;
+        if(selection===job)target.disabled=createTitle.disabled=!!job.destination;
     }
 };

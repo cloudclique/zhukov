@@ -1,4 +1,16 @@
-import { readPoseFrame } from '/moodboard/pose-frames.f42c8892a6ae.js?v=1';
+import { readPoseFrame } from '/moodboard/pose-frames.65b05dbdd1ec.js?v=2';
+import { CLOUDFLARE_WORKER_URL } from '../cloudflare-storage.js';
+
+// Keep the source link but prefer a smaller rendition on the same access route.
+export function canvasSource(url, thumb) {
+    if (typeof url !== 'string') return '';
+    if (thumb && thumb !== url) return thumb;
+    if (url.startsWith(CLOUDFLARE_WORKER_URL + '/collections/v1/') && !url.endsWith('_thumb.webp'))
+        return url.replace(/\.webp$/, '_thumb.webp');
+    if (/^https:\/\/i\.pinimg\.com\/(originals|564x|736x|1200x)\/[^?#]+\.(jpe?g|png|webp)$/i.test(url))
+        return url.replace(/\.com\/[^/]+\//i, '.com/474x/');
+    return url;
+}
 
 // Prioritize what's on screen as the world moves. Keep loaded nodes intact
 // when panning back or receiving a board update.
@@ -37,14 +49,14 @@ export function canvasImages(viewport,auth){
         job.controller=new AbortController();
         const {signal}=job.controller;
         try{
-            const src=frame?await readPoseFrame(board,frame,user,signal):url;
+            const src=frame?await readPoseFrame(board,frame,user,signal):canvasSource(url,job.thumb);
             if(signal.aborted||!src||frame&&user!==auth.currentUser)return;
-            img.src=src;
-            // Do not let a stalled third-party host block all subsequent photos.
-            let timeout;
-            try{
-                await Promise.race([img.decode(),new Promise(resolve=>{timeout=setTimeout(resolve,8000);})]);
-            }finally{clearTimeout(timeout);}
+            try {
+                await display(img,src);
+            } catch (error) {
+                if (signal.aborted || frame || src===url || !url) throw error;
+                await display(img,url);
+            }
             job.state='done';
         }catch{
             if(signal.aborted)return;
@@ -53,6 +65,14 @@ export function canvasImages(viewport,auth){
                 job.retry=setTimeout(()=>watch(job),job.retries*1200);
             }
         }
+    }
+    async function display(img,src) {
+        img.src=src;
+        // Do not let a stalled third-party host block all subsequent photos.
+        let timeout;
+        try {
+            await Promise.race([img.decode(),new Promise(resolve=>{timeout=setTimeout(resolve,8000);})]);
+        } finally {clearTimeout(timeout);}
     }
     function watch(job){
         clearTimeout(job.retry);
@@ -69,13 +89,20 @@ export function canvasImages(viewport,auth){
         jobs.delete(img);
         img.removeAttribute('src');
     }
-    function set(img,item,board){
+    function set(img,item,board,placed){
         const frame=item.poseFrame, user=auth.currentUser;
         const old=jobs.get(img);
-        if(old&&old.board===board&&old.url===item.content&&old.frame===frame&&(!frame||old.user===user))return;
+        if(old&&old.board===board&&old.url===item.content&&old.thumb===item.thumbUrl&&old.frame===frame&&(!frame||old.user===user))return;
         remove(img);
-        const job={img,board,frame,url:item.content,user,retries:0};
+        const job={img,board,frame,url:item.content,thumb:item.thumbUrl,user,retries:0};
         jobs.set(img,job);
+        // The placing admin has the committed WebP in memory already.
+        // Track it like every other frame so access changes clear it too.
+        if(frame&&placed?.frame===frame&&user){
+            job.state='done';
+            img.src=placed.src;
+            return;
+        }
         watch(job);
     }
     function clearFrames(){
