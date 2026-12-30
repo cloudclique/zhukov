@@ -120,7 +120,7 @@ export async function retireCover(previous, next, urls) {
     await retireUnusedCover(previous);
 }
 
-export function editCover(container, id, data, reload) {
+export function editCover(container, id, data) {
     const action = button(data.setCoverUrl ? tr('Change set cover') : tr('Add set cover'), () => {
         const dialog = document.createElement('dialog');
         dialog.className = 'media-modal cover-editor';
@@ -145,7 +145,8 @@ export function editCover(container, id, data, reload) {
                 for (const key of ['photoshoots', 'archived', 'gallery']) invalidateCache(key);
                 dialog.close();
                 retireCover(previous.setCoverUrl, url, previous.urls).catch(console.warn);
-                reload();
+                data.setCoverUrl = url;
+                action.textContent = tr('Change set cover');
             } catch (error) {
                 dialog.inert = false;
                 status.textContent = error.message || tr('Private upload failed.');

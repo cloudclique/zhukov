@@ -114,16 +114,18 @@ export function collectionEditor(setId, data, reload) {
                 const sale = data.sale;
                 const change = await ask(tr('Edit price'), '', { pricing: true, discount: true, sale });
                 if (!change || auth.currentUser !== user) return;
-                await runTransaction(db, async tx => {
+                const updated = await runTransaction(db, async tx => {
                     const live = (await tx.get(ref)).data()?.sale;
                     if (auth.currentUser !== user || !live || live.id !== sale.id || live.price !== sale.price ||
                         live.regularPrice !== sale.regularPrice || live.currency !== 'EUR') throw Error();
                     const next = { ...live, ...change };
                     if (!change.regularPrice) delete next.regularPrice;
                     tx.update(ref, { sale: next });
+                    return next;
                 });
                 invalidate();
-                await reload();
+                data.sale = updated;
+                button.replaceChildren(tr('Edit price'), priceLine(updated));
             } catch {
                 alert(tr('Could not update the price. Refresh and try again.'));
             } finally { busy = false; }
