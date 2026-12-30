@@ -145,7 +145,7 @@ def script_source(name):
     if name.startswith(('photoshoots/', 'upload/')):
         files.append('photoshoots/delete-set-helper.js')
     if name == 'photoshoots/gallery.html':
-        files.append('photoshoots/collection-admin.js')
+        files.extend(['photoshoots/collection-admin.js', 'photoshoots/gallery-stats.js'])
     source = html.unescape('\n'.join(read(f) for f in files))
     return source
 
@@ -166,7 +166,7 @@ VERSIONED_ASSETS = (
     'cloudflare-storage.js', 'gallery-data.js', 'photoshoots/tags.js',
     'photoshoots/media-cleanup.js', 'photoshoots/delete-set-helper.js', 'photoshoots/set-cover.js',
     'upload/upload.js', 'photoshoots/set-cards.js', 'photoshoots/collection.js',
-    'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery.js',
+    'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery-stats.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
     'photoshoots/gallery.css', 'poses/references.js', 'poses/poses.js', 'poses/poses.css',
 )

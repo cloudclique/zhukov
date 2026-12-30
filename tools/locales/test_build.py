@@ -114,6 +114,18 @@ class BuildTests(unittest.TestCase):
                     self.assertIn('/' + media, (OUT / cards.split('?')[0]).read_text('utf8'))
                     self.assertIn('export function watchOffer(', access)
 
+    def test_gallery_statistics_are_confined_to_set_pages(self):
+        worker = (OUT / 'sw.js').read_text('utf8')
+        module = re.search(r'/photoshoots/gallery-stats\.[a-f0-9]{12}\.js\?v=\d+', worker)[0]
+        for name in ('script', 'archived', 'gallery'):
+            built = re.search(r'/photoshoots/' + name + r'\.[a-f0-9]{12}\.js', worker)[0]
+            text = (OUT / built.lstrip('/')).read_text('utf8')
+            self.assertEqual(module in text, name == 'gallery')
+        for code in LOCALES:
+            page = (OUT / code / 'photoshoots/gallery.html').read_text('utf8')
+            self.assertNotIn('class="gallery-stats"', page)
+            self.assertNotIn('gallery-visit', page)
+
     def test_set_components(self):
         for file in ('photoshoots/set-cards.js', 'photoshoots/set-cover.js', 'photoshoots/set-cover.css'):
             self.assertEqual((OUT / file).read_text('utf8'), read(file))

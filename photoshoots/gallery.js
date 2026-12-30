@@ -1,3 +1,4 @@
+import { galleryStats } from "./gallery-stats.js?v=1";
 import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
 import { addSetDownload, setPhotoSource } from "../media-access.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "../gallery-data.js?v=1";
@@ -53,6 +54,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) { }
     const urlParams = new URLSearchParams(window.location.search);
     const categoryId = urlParams.get('id');
+    const stats = galleryStats(categoryId, auth);
     const fromArchived = urlParams.get('from') === 'archived' || (typeof document !== 'undefined' && document.referrer && document.referrer.includes('archived'));
     let showArchived = false;
     let hasUserToggledArchived = false;
@@ -70,6 +72,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let initialAuthPending = true;
     let loadFailed = false;
     onAuthStateChanged(auth, async (user) => {
+        stats?.session(user);
+        let roleKnown = true;
         const previousAdmin = isAdmin;
         const initial = initialAuthPending;
         initialAuthPending = false;
@@ -77,6 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             localStorage.setItem('zhukov_logged_in', 'true');
             try {
                 const userDoc = await getDoc(doc(db, 'users', user.uid));
+                if (user !== auth.currentUser) return;
+                roleKnown = !userDoc.metadata.fromCache;
                 if (userDoc.exists() && userDoc.data().role === 'admin') {
                     isAdmin = true;
                     if (auth.currentUser === user) retryPendingDeletes();
@@ -84,6 +90,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     isAdmin = false;
                 }
             } catch (error) {
+                if (user !== auth.currentUser) return;
+                roleKnown = false;
                 console.error("Auth check error:", error);
                 isAdmin = false;
             }
@@ -104,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
+        if (roleKnown) stats?.session(user, isAdmin);
         // Initial load already started with the cached role. Refresh on a role change,
         // a subsequent sign-in/out, or a read that failed before auth was ready.
         if (categoryId && (!initial || previousAdmin !== isAdmin || loadFailed)) {
@@ -2074,6 +2083,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             headerContainer.style.minHeight = '';
             renderGrid();
+            if (currentReqId === loadGalleryReqId && setData) {
+                stats?.rendered(headerContainer, isAdmin, setData.archived === false && urls.length > 0);
+            }
             // The preview header lacks the live toolbar. Reserve its measured
             // space on a repeat visit at the same width, including wrapped labels.
             freshPayload.headerWidth = window.innerWidth;

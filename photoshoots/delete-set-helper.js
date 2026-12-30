@@ -1,5 +1,6 @@
 import { doc, collection, getDocsFromServer, runTransaction, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
-import { db } from '../firebase-config.js';
+import { getAuth } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
+import { app, db } from '../firebase-config.js';
 import { CLOUDFLARE_WORKER_URL, deleteMediaKeys } from '../cloudflare-storage.js?v=2';
 import { orderKey } from '../gallery-data.js?v=2';
 import { invalidateCache } from '../site-cache.js';
@@ -79,6 +80,15 @@ async function finish(job) {
     for (let i = 0; i < available.length; i += 50) {
         await deleteMediaKeys(available.slice(i, i + 50));
     }
+    if (job.data.removedSet) {
+        const token = await getAuth(app).currentUser.getIdToken();
+        const response = await fetch(CLOUDFLARE_WORKER_URL + '/collections/v1/gallery-cleanup', {
+            method: 'POST', cache: 'no-store', redirect: 'error',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ setId: job.data.removedSet })
+        });
+        if (!response.ok) throw Error('Gallery count cleanup pending');
+    }
     await deleteDoc(job.ref);
 }
 
@@ -98,7 +108,12 @@ export function retryPendingDeletes() {
 async function commit(writes, unused, metadata) {
     const keys = media.storageTargets(unused);
     await relatedWrites(unused, writes);
-    const job = keys.length ? { ref: doc(collection(db, queue)), data: { version: 1, keys } } : null;
+    const removedSet = [...writes].find(([entry, next]) =>
+        next === null && entry.ref.parent.id === 'photo_sets' && !/^moodboard_images$/i.test(entry.id)
+    )?.[0].id;
+    const job = keys.length || removedSet ? {
+        ref: doc(collection(db, queue)), data: { version: 1, keys, ...(removedSet ? { removedSet } : {}) }
+    } : null;
     const tagsRef = doc(db, 'metadata', 'tags');
     await runTransaction(db, async tx => {
         await checkSnapshots(tx, [...writes.keys()]);

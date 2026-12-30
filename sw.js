@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v122';
+const CACHE_NAME_STATIC = 'zhukov-static-v123';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.css?v=75', '/language.css?v=6', '/site-components.js?v=53', '/script.js?v=78',
@@ -16,7 +16,7 @@ const PHOTO_ASSETS = [
 const PAGE_ASSETS = {
     '/poses/': ['/poses/references.js?v=2', '/poses/poses.css?v=3', '/poses/poses.js?v=3'],
     '/photoshoots/': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=9', '/photoshoots/collection.js?v=5', '/photoshoots/set-cards.js?v=1', '/photoshoots/script.js?v=70', ...PHOTO_ASSETS],
-    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=65', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery.js?v=54', ...PHOTO_ASSETS],
+    '/photoshoots/gallery.html': ['/photoshoots/gallery.css?v=66', '/photoshoots/set-cover.css?v=1', '/photoshoots/gallery-stats.js?v=1', '/photoshoots/gallery.js?v=55', ...PHOTO_ASSETS],
     '/photoshoots/archived.html': ['/photoshoots/photoshoots.css?v=55', '/photoshoots/collection.css?v=9', '/photoshoots/collection.js?v=5', '/photoshoots/set-cards.js?v=1', '/photoshoots/archived.js?v=68', ...PHOTO_ASSETS],
     '/about/': [
         '/about/about.css?v=75', '/about/about.js?v=75',

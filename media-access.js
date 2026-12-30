@@ -45,18 +45,33 @@ function media(src) {
     return { path, paid: match[1] === 'paid', group: match[2] };
 }
 
-async function request(action, item, user, signal) {
+// A receipt is issued only alongside an authorized file. The same object
+// spans a ZIP so cancellation or per-file retries cannot inflate counts.
+function confirmDownload(delivery) {
+    if (!delivery.receipt) return;
+    fetch(api + 'download-saved', {
+        method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+        keepalive: true, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ receipt: delivery.receipt })
+    }).catch(() => {});
+}
+
+async function request(action, item, user, signal, delivery) {
     if (!user || user.isAnonymous || auth.currentUser !== user) throw Error();
+    const payload = item.path ? { path: item.path } : { setId: item.setId, url: item.url };
+    if (delivery) payload.delivery = delivery.receipt ? 'part' : 'ticket';
     const response = await fetch(api + action, {
         method: 'POST', signal, cache: 'no-store', redirect: 'error',
         headers: { Authorization: 'Bearer ' + await user.getIdToken(), 'Content-Type': 'application/json' },
-        body: JSON.stringify(item.path ? { path: item.path } : { setId: item.setId, url: item.url })
+        body: JSON.stringify(payload)
     });
     if (auth.currentUser !== user) throw Error();
     if (!response.ok) throw Object.assign(Error(), { status: response.status });
     if (action === 'download' || action === 'view') {
         if (response.headers.get('Content-Type') !== 'image/webp') throw Error();
-        return response.blob();
+        const blob = await response.blob();
+        if (delivery && !delivery.receipt) delivery.receipt = response.headers.get('X-Download-Receipt');
+        return blob;
     }
     return response.json();
 }
@@ -519,9 +534,11 @@ button.addEventListener('click', async event => {
             return;
         }
         if (await consent(user) && active === current) {
-            const blob = await request('download', current, user);
+            const delivery = {};
+            const blob = await request('download', current, user, undefined, delivery);
             if (auth.currentUser !== user || active !== current) return;
             saveFile(blob, 'zhukov-' + (current.path?.split('/').pop() || 'photo.webp'));
+            confirmDownload(delivery);
         }
     } catch (e) {
         if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code))
@@ -599,13 +616,14 @@ export function addSetDownload(parent, setId, title, getUrls) {
             cancel.hidden = false;
             const { photoZip } = await import('./photoshoots/photo-zip.js?v=1');
             const archive = photoZip();
+            const delivery = {};
             let saved = 0;
             for (const item of available) {
                 if (signal.aborted || auth.currentUser !== user) return;
                 start.textContent = 'ZIP ' + (saved + 1) + ' / ' + available.length;
                 try {
                     // Each file is authorized independently, including after a price or role change.
-                    const blob = await request('download', item, user, signal);
+                    const blob = await request('download', item, user, signal, delivery);
                     await archive.add(blob);
                     saved++;
                 } catch (error) {
@@ -616,6 +634,7 @@ export function addSetDownload(parent, setId, title, getUrls) {
             if (!saved) return await promptUser(tr('No photos available for download'), []);
             const name = String(title || 'collection').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60);
             saveFile(archive.finish(), 'zhukov-' + name + '.zip');
+            confirmDownload(delivery);
             if (saved !== available.length)
                 await promptUser(tr('Download available photos'), [saved + ' / ' + available.length]);
         } catch (error) {
