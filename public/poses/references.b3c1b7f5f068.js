@@ -1,24 +1,16 @@
-// Mint sheets are five columns by two rows, read left to right.
-// Shisei provides separate images. Only expose angles actually supplied.
-const cells=['front','diag','side','rearLeft','back','rearRight','opposite','other','above','below'];
-
-export function imageKey(item,angle,ink){
-    if(item.sheet)return !ink && cells.includes(angle) ? item.sheet : null;
-    const files=item.views?.[angle];
-    return ink?files?.line:files?.clay||files?.line;
+// Local selections have a small grid preview and a larger still for the viewer.
+// A retained Mint sheet displays only the second cell of its first row.
+export function imageKey(item,line,detail=false){
+    if(line)return item.line;
+    return item.photo?(detail?item.photo:item.thumb):item.image;
 }
 
-export function picture(item,angle,src){
+export function picture(item,src){
     const frame=document.createElement('span');
     const img=new Image();
     img.alt=item.title;
     img.decoding='async';
-    frame.className='pose-frame';
-    if(item.sheet){
-        const index=cells.indexOf(angle);
-        frame.classList.add('sheet');
-        img.style.transform='translate('+(-20*(index%5))+'%,'+(-50*Math.floor(index/5))+'%)';
-    }
+    frame.className=item.sheet?'pose-frame sheet':'pose-frame';
     img.src=src;
     frame.append(img);
     return frame;
@@ -52,7 +44,7 @@ export function references(database,user,signal){
                 continue;
             }
             running++;
-            read('references-v2/images/'+task.key).then(file=>{
+            read(task.key).then(file=>{
                 const src='data:image/webp;base64,'+file.bytesValue;
                 cache.set(task.key,src);
                 if(cache.size>72)cache.delete(cache.keys().next().value);
@@ -66,14 +58,15 @@ export function references(database,user,signal){
     }
     return {
         async index(){
-            return JSON.parse((await read('references-v2')).stringValue);
+            return JSON.parse((await read('references-v3')).stringValue);
         },
         async directions(){
             return JSON.parse((await read('catalog-v1')).stringValue);
         },
-        async image(key,needed,priority=false){
+        async image(item,id,needed,priority=false){
             signal.throwIfAborted();
-            if(!/^[a-f0-9]{24}$/.test(key))throw Error('Unknown reference');
+            if(!/^[a-f0-9]{24}$/.test(id))throw Error('Unknown reference');
+            const key=(item.photo?'references-v3':'references-v2')+'/images/'+id;
             if(cache.has(key))return cache.get(key);
             if(pending.has(key)){
                 const existing=queue.find(task=>task.key===key);

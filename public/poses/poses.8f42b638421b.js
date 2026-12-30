@@ -1,7 +1,7 @@
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
-import { imageKey, picture, references } from '/poses/references.769fdc89b0f3.js?v=1';
+import { imageKey, picture, references } from '/poses/references.b3c1b7f5f068.js?v=2';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
@@ -18,9 +18,9 @@ const categoryLabels={
 };
 const database='https://firestore.googleapis.com/v1/projects/'+firebaseConfig.projectId+'/databases/(default)/documents/';
 
-let account,session,stopRole,stopSaves,source,active,angle,ink,swipe;
-let poses=[],ideas=[],results=[],saved=new Set();
-let category='',sex='both',mode='images',view='diag',onlySaved=false,query='';
+let account,session,stopRole,stopSaves,source,active;
+let poses=[],retired=[],ideas=[],results=[],saved=new Set();
+let category='',sex='both',mode='images',onlySaved=false,query='';
 const visible=new IntersectionObserver(entries=>{
     for(const entry of entries){
         if(!entry.isIntersecting)continue;
@@ -33,7 +33,7 @@ function clearGrid(){
     grid.replaceChildren();
 }
 function resetViewer(){
-    active=swipe=null;
+    active=null;
     delete stage.dataset.file;
     stage.replaceChildren();
     for(const id of ['study-name','study-cue','study-genre','study-number','credit'])el(id).textContent='';
@@ -49,12 +49,12 @@ function deny(updateHeader=true){
     resetViewer();
     saved.clear();
     source=account=null;
-    poses=[];ideas=[];results=[];
+    poses=[];retired=[];ideas=[];results=[];
     el('pose-search').value=query='';
     category='';onlySaved=false;
     el('pose-index').replaceChildren();el('pose-category').replaceChildren();
     for(const id of ['saved-count','pose-title','result-count'])el(id).textContent='';
-    sex='both';mode='images';view='diag';syncControls();
+    sex='both';mode='images';syncControls();
     setStatus(tr('Administrator access required.'));
     if(updateHeader)window.updateHeaderAuthState?.(auth.currentUser,false);
 }
@@ -104,7 +104,9 @@ function directionCards(catalog){
 }
 function prepare(item){
     item.label=categoryLabels[item.group];
-    item.text=[item.title,item.label,item.hint,item.sheet?'Mint':item.idea?'':'Shisei'].join(' ').toLowerCase();
+    if(item.photo)item.title=item.label+' \u00b7 '+String(item.number).padStart(2,'0');
+    item.credit=item.photo||item.idea?'':item.sheet?'Mint':'Shisei';
+    item.text=[item.title,item.label,item.group,item.hint,item.credit].join(' ').toLowerCase();
     return item;
 }
 
@@ -115,13 +117,15 @@ async function start(user){
     source=references(database,user,signal);
     setStatus(tr('Loading poses…'));
     try {
-        const [rows,catalog]=await Promise.all([source.index(),source.directions()]);
+        const [index,catalog]=await Promise.all([source.index(),source.directions()]);
         if(signal.aborted||account!==user)return;
         // Interleave categories so the first screen includes different subjects.
         const order=['standing','chair','fashion','duet','dance','portrait','couples','everyday',
             'floor','kneel','lying','sport','cinema','glamour','boudoir'];
         const counts=new Map();
-        poses=rows.map(item=>{
+        // Old favorites keep their original identity. Only the active index feeds the grid.
+        retired=index.retired.map(prepare);
+        poses=index.items.map(item=>{
             const n=counts.get(item.group)||0;
             counts.set(item.group,n+1);
             item.rank=n*order.length+order.indexOf(item.group);
@@ -176,13 +180,16 @@ function choose(id){
 function filter(keep=0){
     if(!source||!poses.length)return;
     const words=query.toLowerCase().trim().split(/\s+/);
-    const showSavedIdeas=onlySaved && mode==='images' && sex==='both' && view==='diag';
-    const items=mode==='ideas'?ideas:showSavedIdeas?poses.concat(ideas):poses;
+    let items=mode==='ideas'?ideas:poses;
+    if(onlySaved && mode!=='ideas'){
+        items=items.concat(retired);
+        if(mode==='images' && sex==='both')items=items.concat(ideas);
+    }
     const matches=items.filter(p=>{
         if(onlySaved&&!saved.has(p.id))return false;
         if(!p.idea){
             if(sex!=='both'&&p.sex!=='pair'&&p.sex!==sex)return false;
-            if(!imageKey(p,view,mode==='line'))return false;
+            if(!imageKey(p,mode==='line'))return false;
         }
         return words.every(w=>p.text.includes(w));
     });
@@ -202,19 +209,27 @@ function filter(keep=0){
     clearGrid();
     more(Math.max(30,keep));
 }
-async function paint(target,item,angle,ink,priority=false){
+async function paint(target,item,line,detail=false){
     if(!source||!target.isConnected)return;
-    const key=imageKey(item,angle,ink);
+    const key=imageKey(item,line,detail);
     const signal=session.signal;
     target.dataset.file=key;
+    target.replaceChildren();
+    // Display the preview immediately while fetching a larger version of the same photo.
+    if(detail&&item.thumb){
+        const preview=grid.querySelector('[data-file="'+item.thumb+'"] .pose-frame');
+        if(preview)target.append(preview.cloneNode(true));
+    }
     const needed=()=>!signal.aborted && target.isConnected && target.dataset.file===key;
-    if(!priority)target.replaceChildren();
     target.setAttribute('aria-busy','true');
     try{
-        const src=await source.image(key,needed,priority);
-        if(src&&needed())target.replaceChildren(picture(item,angle,src));
+        const src=await source.image(item,key,needed,detail);
+        if(!src||!needed())return;
+        const frame=picture(item,src);
+        if(detail)await frame.firstChild.decode();
+        if(needed())target.replaceChildren(frame);
     } catch {
-        if(needed())target.textContent=tr('The library could not load. Please reload the page.');
+        if(needed()&&!target.firstChild)target.textContent=tr('The library could not load. Please reload the page.');
     } finally {
         if(needed())target.removeAttribute('aria-busy');
     }
@@ -238,11 +253,10 @@ function more(count=30){
             paper.textContent=item.hint;
             detail.textContent+=' · '+tr('Directions');
         }else{
-            const selected=view,lines=mode==='line';
-            paper.paint=()=>paint(paper,item,selected,lines);
+            if(item.photo)detail.hidden=true;
+            const line=mode==='line';
+            paper.paint=()=>paint(paper,item,line);
             visible.observe(paper);
-            const n=item.sheet?10:Object.keys(item.views).length;
-            detail.textContent+=' · '+n+' '+tr('angles');
         }
         open.onclick=()=>show(item);
         const heart=document.createElement('button');
@@ -257,25 +271,22 @@ el('more-studies').onclick=()=>more();
 el('pose-search').oninput=e=>{query=e.currentTarget.value;filter();};
 el('pose-category').onchange=e=>choose(e.currentTarget.value);
 function syncControls(){
-    for(const [id,key,value] of [['figures','sex',sex],['mode','mode',mode],['orientation','view',view]]){
+    for(const [id,key,value] of [['figures','sex',sex],['mode','mode',mode]]){
         for(const b of el(id).children)b.setAttribute('aria-pressed',String(b.dataset[key]===value));
     }
-    el('figures').hidden=el('orientation').hidden=mode==='ideas';
+    el('figures').hidden=mode==='ideas';
     el('saved-only').setAttribute('aria-pressed',String(onlySaved));
 }
 el('saved-only').onclick=()=>{
     onlySaved=!onlySaved;
     if(onlySaved){
-        mode='images';view='diag';sex='both';
+        mode='images';sex='both';
         el('pose-search').value=query='';
     }
     syncControls();choose('');
 };
 for(const button of el('figures').children)button.onclick=()=>{
     sex=button.dataset.sex;syncControls();filter();
-};
-for(const button of el('orientation').children)button.onclick=()=>{
-    view=button.dataset.view;syncControls();filter();
 };
 for(const button of el('mode').children)button.onclick=()=>{
     mode=button.dataset.mode;syncControls();filter();
@@ -284,55 +295,22 @@ for(const button of el('mode').children)button.onclick=()=>{
 function show(item){
     active=item;
     el('study-name').textContent=item.title;
-    el('study-genre').textContent=item.label;
-    el('study-cue').textContent=item.hint;
-    el('credit').textContent=item.idea?'':(item.sheet?'Mint':'Shisei')+' · CC0';
+    el('study-genre').textContent=item.photo?'':item.label;
+    el('study-cue').textContent=item.hint||'';
+    el('credit').textContent=item.credit?item.credit+' \u00b7 CC0':'';
     el('study-number').textContent=(results.indexOf(item)+1)+' / '+results.length;
     decorate(el('save-pose'),item.id);
     for(const id of ['previous-pose','next-pose'])el(id).disabled=results.length<2;
     if(!viewer.open)viewer.showModal();
     viewer.scrollTop=0;
-    stage.hidden=viewer.querySelector('.camera-controls').hidden=!!item.idea;
+    stage.hidden=!!item.idea;
     if(item.idea){
         delete stage.dataset.file;
         stage.replaceChildren();
     }else{
-        ink=mode==='line';
-        camera(view);
+        paint(stage,item,mode==='line',true);
     }
 }
-function camera(next){
-    if(!active||active.idea)return;
-    angle=next;
-    const files=active.views?.[angle];
-    const isLine=!!files && (ink||!files.clay) && !!files.line;
-    for(const b of viewer.querySelectorAll('[data-angle]')){
-        b.hidden=!imageKey(active,b.dataset.angle,false);
-        b.setAttribute('aria-pressed',String(b.dataset.angle===angle));
-    }
-    el('ink-toggle').hidden=!(files?.line&&files?.clay);
-    el('ink-toggle').textContent=isLine?'3D':tr('Line art');
-    paint(stage,active,angle,isLine,true);
-}
-for(const btn of viewer.querySelectorAll('[data-angle]'))btn.onclick=()=>camera(btn.dataset.angle);
-el('ink-toggle').onclick=()=>{ink=!ink;camera(angle);};
-function turn(step){
-    const controls=[...viewer.querySelectorAll('[data-angle]:not([hidden])')];
-    const i=controls.findIndex(b=>b.dataset.angle===angle);
-    if(i>=0)camera(controls[(i+step+controls.length)%controls.length].dataset.angle);
-}
-stage.onpointerdown=e=>{
-    if(!e.isPrimary)return;
-    swipe={x:e.clientX,y:e.clientY};
-    stage.setPointerCapture(e.pointerId);
-};
-stage.onpointerup=e=>{
-    if(!swipe||!e.isPrimary)return;
-    const dx=e.clientX-swipe.x;
-    if(Math.abs(dx)>Math.max(32,Math.abs(e.clientY-swipe.y)))turn(dx<0?1:-1);
-    swipe=null;
-};
-stage.onpointercancel=()=>{swipe=null;};
 el('save-pose').onclick=()=>toggle(active.id);
 function move(step){
     if(active)show(results[(results.indexOf(active)+step+results.length)%results.length]);
