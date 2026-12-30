@@ -2280,7 +2280,7 @@ const BANNER_DESTINATION_URL = 'https://zhukov.studio/moodboard/?id=qYezpeHSVaOX
         // Paid images own their transition. This capture listener can run before
         // their load handler has applied data-paid-view.
         if (animate && !motion.matches && !img.closest('.board-element') &&
-            !img.matches('[data-paid-view], [src*="/collections/v1/paid/"]')) {
+            !img.matches('.set-photo, [data-paid-view], [src*="/collections/v1/paid/"]')) {
             img.animate?.([{opacity: 0}, {opacity: 1}], {duration: 155, easing: 'ease-out'});
         }
     }

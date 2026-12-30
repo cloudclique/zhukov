@@ -1,5 +1,6 @@
+import { stageThumbnail } from '/photoshoots/masonry.419d3a38296a.js?v=2';
 import { collectionApi, showOffer } from '../collection-shop.js?v=3';
-import { setPhotoSource, watchOffer } from '/media-access.85f74643ad34.js?v=5';
+import { setPhotoSource, watchOffer } from '/media-access.df87658d96a6.js?v=5';
 import { isDataEqual } from '../site-cache.js';
 
 const tr = value => window.zhLocale.text(value);
@@ -66,6 +67,7 @@ export function setCards(container, sets, options) {
             img.width = parent.classList.contains('set-cover') ? 3 : 1;
             img.height = img.width === 3 ? 2 : 1;
             img.decoding = 'async';
+            stageThumbnail(img);
             img.draggable = false;
             img.loading = priority ? 'eager' : 'lazy';
             if (priority) img.fetchPriority = 'high';

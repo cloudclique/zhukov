@@ -1,3 +1,4 @@
+import { stageThumbnail } from './masonry.js?v=2';
 import { collectionApi, showOffer } from '../collection-shop.js?v=3';
 import { setPhotoSource, watchOffer } from '../media-access.js?v=5';
 import { isDataEqual } from '../site-cache.js';
@@ -66,6 +67,7 @@ export function setCards(container, sets, options) {
             img.width = parent.classList.contains('set-cover') ? 3 : 1;
             img.height = img.width === 3 ? 2 : 1;
             img.decoding = 'async';
+            stageThumbnail(img);
             img.draggable = false;
             img.loading = priority ? 'eager' : 'lazy';
             if (priority) img.fetchPriority = 'high';

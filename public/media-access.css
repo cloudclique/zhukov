@@ -52,7 +52,7 @@
     }
 }
 
-.img-container:not(:has(.access-choice)):has(img[data-paid-view="locked"])::after,
+.img-container:not(:has(.access-choice)):has(img[data-paid-view="locked"]:not(.waiting-for-fade))::after,
 .photo-admin-btn.access-choice {
     content: "";
     position: absolute;
@@ -76,7 +76,7 @@
     padding: 0;
     pointer-events: auto;
 }
-.img-container:not(:has(.access-choice)):has(img[data-paid-view="locked"])::after,
+.img-container:not(:has(.access-choice)):has(img[data-paid-view="locked"]:not(.waiting-for-fade))::after,
 .photo-admin-btn.access-choice, .photo-admin-btn.access-choice:hover {
     background: rgb(20 20 20 / 66%) center / 19px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='1.7' fill='none'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'/%3E%3C/svg%3E");
     border-radius: 50%;
@@ -90,13 +90,10 @@ img[data-paid-view] { transition: none !important; }
 :is(.masonry-item, .set-preview, .set-cover)[style*="--sample-tones"] {
     background-image: var(--sample-tones);
 }
-/* Fade in once on first load. Removing access must hide the image immediately. */
-@media (prefers-reduced-motion: no-preference) {
-    :is(.masonry-img, .set-photo)[data-paid-view="clear"] {
-        animation: paid-photo-in .15s ease-out;
-    }
-}
-@keyframes paid-photo-in { from { opacity: 0; } to { opacity: 1; } }
+/* The grid schedules one fade per thumbnail. Revocation still hides the
+   image immediately, including while its fade is in progress. */
+:is(.masonry-img, .set-photo).waiting-for-fade { opacity: 0 !important; }
+.masonry-item .masonry-img { transition: none; }
 .selection-mode-active .photo-admin-bar { display: none; }
 .selection-mode-active .access-choice { pointer-events: none; }
 .selection-mode-active .photo-archived-badge { top: 38px; }

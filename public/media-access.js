@@ -451,8 +451,7 @@ function displayPrivate(img, state, blob, current) {
             if (!current() || img.currentSrc !== url || !img.naturalWidth) return;
             cleanup();
             img.dataset.paidView = 'clear';
-            if (state.underlay) state.fade = setTimeout(() => clearUnderlay(state), 180);
-            else clearUnderlay(state);
+            finishUnderlay(state);
             resolve();
         }
         function failed() {
@@ -566,6 +565,13 @@ function clearUnderlay(state) {
     state.underlay = null;
 }
 
+function finishUnderlay(state) {
+    // Keep the public colours behind slow thumbnails through the stagger
+    // and fade. A release always removes them immediately.
+    if (state.underlay) state.fade = setTimeout(() => clearUnderlay(state), 1000);
+    else clearUnderlay(state);
+}
+
 function prepareUnderlay(img, state, sample) {
     if (locked.get(img) !== state || state.blob || state.denied || !img.isConnected) return;
     const colors = [...sample.svg.matchAll(/fill="#([a-f0-9]{6})"/gi)];
@@ -599,7 +605,7 @@ function paintPreview(img, state, preview) {
     function loaded() {
         if (locked.get(img) !== state || img.currentSrc !== (preview || api + state.path) || !img.naturalWidth) return;
         state.cancelLoad();
-        clearUnderlay(state);
+        finishUnderlay(state);
         img.dataset.paidView = 'locked';
     }
     state.cancelLoad = () => {
