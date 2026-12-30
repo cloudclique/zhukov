@@ -67,8 +67,16 @@ class BuildTests(unittest.TestCase):
         for code in ('', *LOCALES):
             page = (OUT / code / 'poses/index.html').read_text('utf8')
             self.assertIn('id="library" hidden', page)
+            self.assertIn('data-view="diag" aria-pressed="true"', page)
+            self.assertIn('data-angle="diag"', page)
+            self.assertNotIn('<canvas', page)
             self.assertIn('noindex,nofollow', page)
             self.assertRegex(page, r'/poses/poses\.[a-f0-9]{12}\.js\?v=')
+        module = re.search(r'/poses/(poses\.[a-f0-9]{12}\.js)\?v=', page).group(1)
+        js = (OUT / 'poses' / module).read_text('utf8')
+        self.assertRegex(js, r'references\.[a-f0-9]{12}\.js\?v=')
+        self.assertNotIn('rig.js', js)
+        self.assertNotIn('/poses/rig.', (OUT / 'sw.js').read_text('utf8'))
         for header in ['header.html', 'site-components.js']:
             self.assertIn('id="poses-nav-link" class="vogue-nav-link hidden"', read(header))
         self.assertTrue(all(f.suffix in ('.js', '.css', '.html') for f in (OUT / 'poses').iterdir()))
