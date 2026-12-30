@@ -6,13 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ZHUKOV — Moodboard Studio</title>
     <link rel="stylesheet" href="/styles.css?v=75">
-    <link rel="stylesheet" href="/moodboard/moodboard.css?v=65">
+    <link rel="stylesheet" href="/moodboard/moodboard.css?v=66">
     <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <noscript><link rel="stylesheet" href="/assets/fonts/latin.css?v=1"></noscript>
-    <link rel="modulepreload" href="/moodboard/moodboard.js?v=2.7">
+    <link rel="modulepreload" href="/moodboard/moodboard.js?v=2.8">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
     <script src="/site-components.js?v=53"></script>
@@ -193,6 +193,11 @@
                     <span>Add Photo</span>
                 </button>
 
+                <button id="tool-add-pose" type="button" class="tool-btn" title="Add pose" aria-label="Add pose" aria-haspopup="dialog" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M3 5l5 4 5-1 6 3 2-4m-9 1-2 6-5 7m5-7 6 1 3 6"/></svg>
+                    <span>Add pose</span>
+                </button>
+
                 <div class="tool-separator"></div>
 
                 <!-- Clear Drawing Layer -->
@@ -315,6 +320,14 @@
     <!-- ==============================================
          MODAL 3: Photoshoot Library & Image Inserter
          ============================================== -->
+    <dialog id="board-pose-library" aria-label="Pose library">
+        <div class="board-pose-heading">
+            <strong id="pose-board-name" translate="no"></strong>
+            <button type="button" id="close-board-poses" aria-label="Close" autofocus>×</button>
+        </div>
+        <p id="board-poses-status" role="status">Loading poses…</p>
+        <div id="board-poses-content"></div>
+    </dialog>
     <div id="modal-add-photo" class="modal-overlay">
         <div class="modal-window photoshoot-picker-modal">
             <div class="modal-header">
@@ -475,6 +488,6 @@
     </div>
 
     <!-- Main Moodboard Studio Script -->
-    <script type="module" src="/moodboard/moodboard.js?v=2.7"></script>
+    <script type="module" src="/moodboard/moodboard.js?v=2.8"></script>
 </body>
 </html>

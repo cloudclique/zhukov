@@ -150,6 +150,6 @@ body:has(#pose-viewer[open]) {overflow:hidden}
     #studies {padding-left:max(92px,4vw)}
 }
 @media(max-width:768px){
-    body:has(#library:not([hidden])) [data-language-picker] {left:auto;right:72px;top:8px;bottom:auto}
-    body:has(#library:not([hidden])) #site-languages {top:calc(100% + 8px);bottom:auto;left:auto;right:-58px;width:min(295px,calc(100vw - 42px))}
+    body.editorial-body:has(#library:not([hidden])) [data-language-picker] {left:auto;right:72px;top:8px;bottom:auto}
+    body.editorial-body:has(#library:not([hidden])) #site-languages {top:calc(100% + 8px);bottom:auto;left:auto;right:-58px;width:min(295px,calc(100vw - 42px))}
 }

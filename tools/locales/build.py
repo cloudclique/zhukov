@@ -136,6 +136,8 @@ JS_TEXT = re.compile(
 
 def script_source(name):
     files = re.findall(r'<script[^>]+src="/([^"?]+\.js)', read(name))
+    if name == 'moodboard/index.html':
+        files.append('poses/poses.js')
     if name in ('photoshoots/index.html', 'photoshoots/archived.html'):
         files.extend(['photoshoots/collection.js', 'photoshoots/set-cards.js'])
     if name in ('photoshoots/gallery.html', 'upload/index.html'):
@@ -169,8 +171,9 @@ VERSIONED_ASSETS = (
     'photoshoots/script.js', 'photoshoots/archived.js', 'photoshoots/gallery-stats.js', 'photoshoots/gallery.js',
     'media-access.css', 'photoshoots/collection.css', 'photoshoots/photoshoots.css',
     'moodboard/pose-frames.js', 'moodboard/canvas-images.js', 'moodboard/moodboard.css',
-    'moodboard/moodboard.js', 'mood-dash/mood-dash.js',
+    'moodboard/image-size.js', 'mood-dash/mood-dash.js',
     'photoshoots/gallery.css', 'poses/references.js', 'poses/poses.js', 'poses/poses.css',
+    'moodboard/moodboard.js',
 )
 ASSET_URL = re.compile(r"""(?<=["'])(?:/(?!/)|\.\.?/)[\w./-]+\.(?:js|css)(?=\?v=)""")
 

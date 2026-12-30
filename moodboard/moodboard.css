@@ -2678,6 +2678,55 @@ select.form-input option:hover {
 }
 
 .board-element-image img:not([src]) { visibility: hidden; }
+#tool-add-pose[hidden] { display: none; }
+#board-pose-library {
+    width: min(94vw, 1440px);
+    height: 92dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    padding: 0;
+    margin: auto;
+    border: 0;
+    border-radius: 12px;
+    color: #191817;
+    background: white;
+    overscroll-behavior: contain;
+    overflow: auto;
+}
+#board-pose-library::backdrop { background: #070b15ce; }
+.board-pose-heading {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px 4px 22px;
+    background: white;
+    border-bottom: 1px solid #e4e1de;
+    font: 500 .9rem/1.3 var(--font-ui);
+}
+#pose-board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#close-board-poses {
+    flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: none; font: 28px/1 var(--font-ui); color: inherit; cursor: pointer;
+}
+#close-board-poses:hover { background: #f4f3f1; }
+#board-poses-status { text-align: center; padding: 8vh 12px; }
+#board-pose-library #studies { padding: 18px clamp(12px, 2vw, 36px) 40px; }
+#board-pose-library #studies h1 { font-size: 2rem; }
+#board-pose-library #pose-index { top: 58px; }
+@media (max-width: 768px), (max-height: 520px) {
+    #board-pose-library { width: 100vw; height: 100dvh; border-radius: 0; }
+    .board-pose-heading { padding-top: max(4px, env(safe-area-inset-top)); }
+}
+@media (max-width: 390px) {
+    .floating-toolbar:has(#tool-add-pose:not([hidden])) { gap: 1px; padding-inline: 3px; }
+    .floating-toolbar:has(#tool-add-pose:not([hidden])) .tool-separator { display: none; }
+    .floating-toolbar:has(#tool-add-pose:not([hidden])) .tool-btn {
+        min-width: clamp(36px, calc((100vw - 32px) / 8), 40px);
+    }
+}
 .board-element-image .img-inner { contain: paint; }
 .photos-grid-picker { overscroll-behavior: contain; }
 /* Leave the editor tools and language control usable on a first visit. */
