@@ -1,6 +1,6 @@
 import { galleryStats } from "/photoshoots/gallery-stats.12058120c3e6.js?v=1";
-import { freeFirst, isLocked, showOffer } from "../collection-shop.js?v=3";
-import { addSetDownload, setPhotoSource, watchOffer } from "/media-access.d5837ac7f84e.js?v=5";
+import { freeFirst, isLocked, priceLine, showOffer } from "../collection-shop.js?v=3";
+import { addSetDownload, setPhotoSource, watchOffer } from "/media-access.85f74643ad34.js?v=5";
 import { galleryDocuments, readOrder, positions, saveOrder } from "/gallery-data.03a3677e9dcb.js?v=1";
 import { attachTiltEffect } from "../photo-tilt.js";
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -8,7 +8,7 @@ import { doc, getDoc, runTransaction, setDoc, collection, getDocs, deleteDoc, up
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, registerSiteServiceWorker } from "../site-cache.js";
 import { setRatio } from "./image-ratios.js";
-import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.8b1ed875f982.js?v=2";
+import { createMasonry, prepareThumbnail, priorityCount } from "/photoshoots/masonry.2afb7c8af072.js?v=2";
 import { deletePhotoshootSet, deletePhotos as removePhotos, retryPendingDeletes, editSetTags } from "/photoshoots/delete-set-helper.38c31c22607c.js?v=3";
 
 // --- CONFIGURATION ---
@@ -39,17 +39,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let photoModelMap = new Map();
     let photoThumbMap = new Map();
     try {
-        if (localStorage.getItem('zhukov_is_admin') === 'true') {
+        if (localStorage.getItem('zhukov_logged_in') === 'true' && localStorage.getItem('zhukov_is_admin') === 'true') {
             isAdmin = true;
-        }
-    } catch (e) { }
-    let currentRatioMode = 'flow';
-    try {
-        const savedMode = localStorage.getItem('zhukov_gallery_ratio_mode');
-        if (savedMode === '1:1') {
-            currentRatioMode = '1:1';
-        } else if (savedMode === 'original' || savedMode === 'flow') {
-            currentRatioMode = 'flow';
         }
     } catch (e) { }
     const urlParams = new URLSearchParams(window.location.search);
@@ -257,7 +248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Keep one observer and one resize handler across reloads and admin edits.
     let galleryViewportObserver = null;
     const { layout: layoutMasonry, imageReady } = createMasonry(
-        gridContainer, FLOW_VIEW_MAX_COLUMNS, () => currentRatioMode !== '1:1'
+        gridContainer, FLOW_VIEW_MAX_COLUMNS, () => true
     );
     let resizeTimer;
     window.addEventListener('resize', () => {
@@ -278,6 +269,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const currentReqId = ++loadGalleryReqId;
+        // Don't put two more module downloads between the set read and its photos.
+        const canEditSet = isAdmin && categoryId !== 'single-shots' && !/^moodboard_images$/i.test(categoryId);
+        const editorModules = canEditSet
+            ? Promise.all([import('./collection-admin.js?v=4'), import('/photoshoots/set-cover.45a1edc385bb.js?v=2')])
+                .catch(error => { console.warn('Gallery editor unavailable', error); return []; })
+            : null;
         loadFailed = false;
         const cacheKey = `gallery_v2_${categoryId}_${window.zhLocale.code}_admin_${isAdmin}_archived_${isAdmin ? showArchived : false}`;
 
@@ -307,39 +304,185 @@ document.addEventListener('DOMContentLoaded', async () => {
             }).join('').replace(/\n/g, '<br>');
         };
 
-        // 1. Instant Cache Render (0ms delay on repeat visits)
+        // Keep the same metadata row on the first paint and after the live read.
+        const facts = (meta, count) => `
+            <div class="gallery-facts">
+                <div class="gallery-meta">${meta}</div>
+                <span class="gallery-photo-count">${count} Photographs</span>
+            </div>`;
+
+        function adminControls(isSetArchived) {
+            const adminGroup = document.createElement('div');
+            if (categoryId !== 'single-shots') {
+                adminGroup.className = 'admin-btn-group';
+
+                if (isSetArchived) {
+                    const unarchCatBtn = document.createElement('button');
+                    unarchCatBtn.className = 'unarchive-category-btn';
+                    unarchCatBtn.innerHTML = `
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 10h10a5 5 0 0 1 5 5v2M3 10l6-6M3 10l6 6"/>
+                        </svg>
+                        <span>Unarchive Set</span>
+                    `;
+                    unarchCatBtn.title = 'Restore photoshoot set to public gallery';
+                    adminGroup.appendChild(unarchCatBtn);
+                } else {
+                    const archCatBtn = document.createElement('button');
+                    archCatBtn.className = 'archive-category-btn';
+                    archCatBtn.innerHTML = `
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>
+                        </svg>
+                        <span>Archive Set</span>
+                    `;
+                    archCatBtn.title = 'Archive photoshoot set';
+                    adminGroup.appendChild(archCatBtn);
+                }
+
+                const delCatBtn = document.createElement('button');
+                delCatBtn.className = 'delete-category-btn';
+                delCatBtn.innerHTML = `
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                    <span>Delete Set</span>
+                `;
+                adminGroup.appendChild(delCatBtn);
+            }
+
+            const controls = document.createElement('div');
+            controls.className = 'gallery-header-controls';
+            controls.innerHTML = `
+                <div class="admin-archived-toggle-slot" id="admin-archived-toggle-slot">
+                    <div class="admin-archived-toggle-bar" role="group" aria-label="Archived Photos Visibility">
+                        <button type="button" class="admin-archived-toggle-btn ${showArchived ? 'is-active' : ''}" id="admin-archived-toggle-btn"
+                            role="switch" aria-checked="${showArchived ? 'true' : 'false'}"
+                            title="${showArchived ? 'Hide archived images (Currently showing)' : 'Show archived images (Currently hidden)'}">
+                            <svg class="archived-toggle-icon" viewBox="0 0 24 24" width="13" height="13" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" />
+                            </svg>
+                            <span>Archived</span>
+                            <span class="toggle-pill-switch">
+                                <span class="toggle-pill-knob"></span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                <button type="button" class="gallery-selection-mode-btn" id="gallery-selection-mode-btn" title="Toggle selection mode for batch actions">
+                    <svg class="select-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="2"/>
+                        <path d="M9 12l2 2 4-4"/>
+                    </svg>
+                    <span>Select</span>
+                </button>
+            `;
+            if (adminGroup.childElementCount) controls.append(adminGroup);
+            return controls;
+        }
+
+        function renderHeader({ categoryName, metaInfo, urls, description }) {
+            const formattedDesc = formatDescription(description);
+
+            const details = document.createElement('div');
+            details.className = 'gallery-info';
+            details.innerHTML = `<h2 class="gallery-title">${escapeHtml(categoryName)}</h2>${facts(metaInfo, urls.length)}`;
+            if (isAdmin) {
+                const title = details.querySelector('.gallery-title');
+                title.classList.add('editable');
+                title.dataset.field = 'categoryName';
+                title.dataset.raw = categoryName;
+                title.title = 'Double click to edit';
+            }
+            if (isAdmin && categoryId !== 'single-shots') {
+                details.insertAdjacentHTML('beforeend', `<div class="gallery-description editable" data-field="description" data-raw="${escapeHtml(description)}" title="Double click to edit description">${formattedDesc || '<span class="desc-placeholder">+ Add description & links...</span>'}</div>`);
+            } else if (description) {
+                details.insertAdjacentHTML('beforeend', `<div class="gallery-description">${formattedDesc}</div>`);
+            }
+            const actions = document.createElement('div');
+            actions.className = 'gallery-actions';
+            if (isAdmin && stats) actions.classList.add('with-stats');
+            headerContainer.replaceChildren(details, actions);
+
+            const tools = document.createElement('div');
+            tools.className = 'gallery-commerce';
+            actions.append(tools);
+            return { details, tools };
+        }
+
+        // Match the footprint of the live header while the set is refreshed.
+        // Cached prices and tools cannot be used to buy, edit or download.
+        function reserveToolbar(cached) {
+            const { details, tools } = renderHeader(cached);
+            tools.inert = true;
+            tools.style.visibility = 'hidden';
+            if (isAdmin) {
+                const controls = adminControls(fromArchived);
+                controls.inert = true;
+                controls.style.visibility = 'hidden';
+                details.append(controls);
+                if (canEditSet) {
+                    if (cached.sale) {
+                        const price = document.createElement('button');
+                        price.className = 'set-offer edit-price';
+                        price.append(window.zhLocale.text('Edit price'), priceLine(cached.sale));
+                        tools.append(price);
+                    }
+                    const cover = document.createElement('button');
+                    cover.className = 'set-download edit-cover';
+                    cover.textContent = window.zhLocale.text(cached.setCoverUrl ? 'Change set cover' : 'Add set cover');
+                    tools.append(cover);
+                }
+            } else if (cached.sale) {
+                showOffer(tools, categoryId, cached);
+                const offer = tools.querySelector('[data-offer-group]');
+                if (offer) watchOffer(offer, cached.urls.find(isLocked));
+            }
+            if (!/^moodboard_images$/i.test(categoryId)) {
+                const zip = document.createElement('button');
+                zip.className = 'set-download';
+                zip.textContent = window.zhLocale.text('Download available photos') + ' (ZIP)';
+                tools.append(zip);
+            }
+        }
+
         if (displayedKey !== cacheKey) {
             // Public previews can stay during sign-in. Drop privileged views immediately.
             if (!opts.keepPublic) {
                 headerContainer.replaceChildren();
-                headerContainer.style.minHeight = '';
                 gridContainer.replaceChildren();
                 gridContainer.style.height = '';
             }
             displayedKey = cacheKey;
             lastRenderSignature = null;
         }
-        const cached = getCachedData(cacheKey);
+        // A newly opened gallery can already have a public listing in this tab.
+        // Start its first row while Firestore verifies the current set. Never
+        // seed it from the admin list, archived photos or private image bytes.
+        function listingPreview() {
+            if (categoryId === 'single-shots' || fromArchived || !document.referrer) return;
+            const source = new URL(document.referrer);
+            if (source.origin !== location.origin || !/\/photoshoots\/(?:index\.html)?$/.test(source.pathname)) return;
+            const list = getCachedData('photoshoots_list_v2_admin_false_archived_false');
+            const set = Array.isArray(list) && list.find(item => item.categoryId === categoryId);
+            if (!set || !Array.isArray(set.urls) || !set.urls.some(isLocked)) return;
+            const archived = new Set(set.archivedUrls || []);
+            const urls = set.urls.filter(url => !archived.has(url));
+            const date = set.date ? new Date(set.date).toLocaleDateString(window.zhLocale.tag) : '';
+            return {
+                categoryName: set.categoryName, description: set.description, urls,
+                sale: set.sale, setCoverUrl: set.setCoverUrl,
+                metaInfo: [set.modelName, window.zhLocale.copy(set.theme), date].map(escapeHtml).join(' | '),
+                previewThumbs: urls.slice(0, 12).map(url => set.thumbUrls?.[url])
+            };
+        }
+        const cached = getCachedData(cacheKey) || listingPreview();
         loadingState.style.display = 'none';
         if (cached && Array.isArray(cached.urls) && !gridContainer.querySelector('.masonry-item')) {
-            if (cached.headerWidth === window.innerWidth && Number.isFinite(cached.headerHeight)) {
-                headerContainer.style.minHeight = cached.headerHeight + 'px';
-            }
-            const cachedDesc = cached.description ? formatDescription(cached.description) : '';
-            headerContainer.innerHTML = `
-                <h2 class="gallery-title">${escapeHtml(cached.categoryName || 'Photoshoot')}</h2>
-                <div class="gallery-meta">${cached.metaInfo || ''}</div>
-                ${cachedDesc ? `<div class="gallery-description">${cachedDesc}</div>` : ''}
-                <div class="gallery-header-bottom">
-                    <div class="gallery-photo-count">${cached.urls.length} Photographs</div>
-                </div>
-            `;
+            reserveToolbar(cached);
             gridContainer.innerHTML = '';
-            if (currentRatioMode === '1:1') {
-                gridContainer.classList.add('ratio-1-1');
-            } else {
-                gridContainer.classList.remove('ratio-1-1');
-            }
             cached.urls.slice(0, 12).forEach((u, idx) => {
                 const wrapper = document.createElement('div');
                 wrapper.className = 'masonry-item img-container';
@@ -520,6 +663,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 description,
                 urls,
                 sale: setData?.sale,
+                setCoverUrl: setData?.setCoverUrl,
                 archivedUrls: Array.from(archivedUrlsSet),
                 previewThumbs: urls.slice(0, 12).map(url => photoThumbMap.get(url) || url)
             };
@@ -607,9 +751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             };
 
-            // Resolve lazy admin code before replacing any visible header content.
-            const [adminTools, coverTools] = isAdmin && setData && !/^moodboard_images$/i.test(categoryId)
-                ? await Promise.all([import('./collection-admin.js?v=4'), import('/photoshoots/set-cover.45a1edc385bb.js?v=2')]) : [];
+            const [adminTools, coverTools] = canEditSet && setData ? await editorModules : [];
             const editor = adminTools?.collectionEditor(categoryId, setData, loadGallery);
             if (currentReqId !== loadGalleryReqId) return;
             // Each render owns its own selection and button listeners.
@@ -1135,7 +1277,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 toggleSelectionMode(false);
                             } else {
                                 updateSelectionUI();
-                                if (currentRatioMode !== '1:1') layoutMasonry();
+                                layoutMasonry();
                             }
                         }, 310);
                     } catch (err) {
@@ -1217,32 +1359,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // --- Render UI ---
             loadingState.style.display = 'none';
             let currentUrls = urls;
-            const formattedDesc = formatDescription(description);
+            const { details, tools } = renderHeader(freshPayload);
 
-            if (isAdmin) {
-                if (categoryId === 'single-shots') {
-                    headerContainer.innerHTML = `
-                        <h2 class="gallery-title editable" data-field="categoryName" data-raw="${escapeHtml(categoryName)}" title="Double click to edit" style="display:inline-block;">${escapeHtml(categoryName)}</h2>
-                        <div class="gallery-meta">${metaInfo}</div>
-                        ${description ? `<div class="gallery-description">${formattedDesc}</div>` : ''}
-                    `;
-                } else {
-                    headerContainer.innerHTML = `
-                        <h2 class="gallery-title editable" data-field="categoryName" data-raw="${escapeHtml(categoryName)}" title="Double click to edit" style="display:inline-block;">${escapeHtml(categoryName)}</h2>
-                        <div class="gallery-meta">${metaInfo}</div>
-                        <div class="gallery-description editable" data-field="description" data-raw="${escapeHtml(description)}" title="Double click to edit description">${description ? formattedDesc : '<span class="desc-placeholder">+ Add description & links...</span>'}</div>
-                    `;
-                }
-            } else {
-                headerContainer.innerHTML = `
-                    <h2 class="gallery-title">${escapeHtml(categoryName)}</h2>
-                    <div class="gallery-meta">${metaInfo}</div>
-                    ${description ? `<div class="gallery-description">${formattedDesc}</div>` : ''}
-                `;
-            }
-
-            const tools = document.createElement('div');
-            tools.className = 'gallery-commerce';
             if (editor) {
                 editor.editPrice(tools);
                 coverTools.editCover(tools, categoryId, setData);
@@ -1254,8 +1372,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!/^moodboard_images$/i.test(categoryId)) {
                 addSetDownload(tools, categoryId, () => categoryName, () => currentUrls);
             }
-            headerContainer.append(tools);
-
             // Editable Fields Logic
             if (isAdmin) {
                 const editables = headerContainer.querySelectorAll('.editable');
@@ -1369,122 +1485,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             }
 
-            // Admin Action Buttons (Archive / Unarchive + Delete)
-            if (isAdmin && categoryId !== 'single-shots') {
-                const adminGroup = document.createElement('div');
-                adminGroup.className = 'admin-btn-group';
-                adminGroup.style.marginTop = '1.25rem';
-
-                if (isSetArchived) {
-                    const unarchCatBtn = document.createElement('button');
-                    unarchCatBtn.className = 'unarchive-category-btn';
-                    unarchCatBtn.innerHTML = `
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 10h10a5 5 0 0 1 5 5v2M3 10l6-6M3 10l6 6"/>
-                        </svg>
-                        <span>Unarchive Set</span>
-                    `;
-                    unarchCatBtn.title = 'Restore photoshoot set to public gallery';
-                    unarchCatBtn.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        unarchiveCategory();
-                    });
-                    adminGroup.appendChild(unarchCatBtn);
-                } else {
-                    const archCatBtn = document.createElement('button');
-                    archCatBtn.className = 'archive-category-btn';
-                    archCatBtn.innerHTML = `
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>
-                        </svg>
-                        <span>Archive Set</span>
-                    `;
-                    archCatBtn.title = 'Archive photoshoot set';
-                    archCatBtn.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        archiveCategory();
-                    });
-                    adminGroup.appendChild(archCatBtn);
-                }
-
-                const delCatBtn = document.createElement('button');
-                delCatBtn.className = 'delete-category-btn';
-                delCatBtn.innerHTML = `
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="3 6 5 6 21 6"></polyline>
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                    <span>Delete Set</span>
-                `;
-                delCatBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    deleteCategory();
-                });
-
-                adminGroup.appendChild(delCatBtn);
-                headerContainer.appendChild(adminGroup);
-            }
-
-            // Bottom Toolbar: Photo Count + Ratio Switcher (Flow View vs 1:1 Square) + Admin Archived Toggle + Admin Selection Mode
-            const headerBottom = document.createElement('div');
-            headerBottom.className = 'gallery-header-bottom';
-            headerBottom.innerHTML = `
-                <div class="gallery-photo-count">${currentUrls.length} Photographs</div>
-                <div class="gallery-header-controls">
-                    <div class="gallery-ratio-switcher" id="gallery-ratio-switcher" role="group" aria-label="Aspect Ratio View">
-                        <button type="button" class="ratio-switch-btn ${currentRatioMode === 'flow' ? 'active' : ''}" data-ratio="flow" title="View in Flow aspect ratio (Masonry)">
-                            <svg class="ratio-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="8" height="11" rx="0.5"/>
-                                <rect x="13" y="3" width="8" height="7" rx="0.5"/>
-                                <rect x="13" y="12" width="8" height="9" rx="0.5"/>
-                                <rect x="3" y="16" width="8" height="5" rx="0.5"/>
-                            </svg>
-                            <span>Flow View</span>
-                        </button>
-                        <button type="button" class="ratio-switch-btn ${currentRatioMode === '1:1' ? 'active' : ''}" data-ratio="1:1" title="View in 1:1 square ratio">
-                            <svg class="ratio-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="8" height="8" rx="0.5"/>
-                                <rect x="13" y="3" width="8" height="8" rx="0.5"/>
-                                <rect x="3" y="13" width="8" height="8" rx="0.5"/>
-                                <rect x="13" y="13" width="8" height="8" rx="0.5"/>
-                            </svg>
-                            <span>1:1</span>
-                        </button>
-                    </div>
-                    ${isAdmin ? `
-                    <div class="admin-archived-toggle-slot" id="admin-archived-toggle-slot">
-                        <div class="admin-archived-toggle-bar" role="group" aria-label="Archived Photos Visibility">
-                            <button type="button" class="admin-archived-toggle-btn ${showArchived ? 'is-active' : ''}" id="admin-archived-toggle-btn"
-                                role="switch" aria-checked="${showArchived ? 'true' : 'false'}"
-                                title="${showArchived ? 'Hide archived images (Currently showing)' : 'Show archived images (Currently hidden)'}">
-                                <svg class="archived-toggle-icon" viewBox="0 0 24 24" width="13" height="13" fill="none"
-                                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" />
-                                </svg>
-                                <span>Archived</span>
-                                <span class="toggle-pill-switch">
-                                    <span class="toggle-pill-knob"></span>
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-                    <button type="button" class="gallery-selection-mode-btn ${isSelectionMode ? 'active' : ''}" id="gallery-selection-mode-btn" title="Toggle selection mode for batch actions">
-                        <svg class="select-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2"/>
-                            <path d="M9 12l2 2 4-4"/>
-                        </svg>
-                        <span>Select</span>
-                    </button>
-                    ` : ''}
-                </div>
-            `;
-            headerContainer.appendChild(headerBottom);
-
             if (isAdmin) {
-                const selectBtn = headerBottom.querySelector('#gallery-selection-mode-btn');
+                const controls = adminControls(isSetArchived);
+                details.append(controls);
+                controls.querySelector('.unarchive-category-btn')?.addEventListener('click', unarchiveCategory);
+                controls.querySelector('.archive-category-btn')?.addEventListener('click', archiveCategory);
+                controls.querySelector('.delete-category-btn')?.addEventListener('click', deleteCategory);
+                const selectBtn = controls.querySelector('#gallery-selection-mode-btn');
                 if (selectBtn) {
                     selectBtn.addEventListener('click', (e) => {
                         e.preventDefault();
@@ -1495,7 +1502,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
 
-                const adminArchivedToggleBtn = headerBottom.querySelector('#admin-archived-toggle-btn');
+                const adminArchivedToggleBtn = controls.querySelector('#admin-archived-toggle-btn');
                 if (adminArchivedToggleBtn) {
                     adminArchivedToggleBtn.addEventListener('click', (e) => {
                         e.preventDefault();
@@ -1515,50 +1522,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
             }
-
-            const setRatioMode = (mode) => {
-                const normalizedMode = (mode === 'original' || mode === 'flow') ? 'flow' : '1:1';
-                currentRatioMode = normalizedMode;
-                try {
-                    localStorage.setItem('zhukov_gallery_ratio_mode', normalizedMode);
-                } catch (e) { }
-
-                const switcher = document.getElementById('gallery-ratio-switcher');
-                if (switcher) {
-                    switcher.querySelectorAll('.ratio-switch-btn').forEach(btn => {
-                        const btnRatio = btn.getAttribute('data-ratio');
-                        btn.classList.toggle('active', btnRatio === normalizedMode || (normalizedMode === 'flow' && btnRatio === 'original'));
-                    });
-                }
-
-                if (normalizedMode === '1:1') {
-                    gridContainer.classList.add('ratio-1-1');
-                    gridContainer.style.position = '';
-                    gridContainer.style.height = '';
-                    gridContainer.querySelectorAll('.masonry-item').forEach(wrapper => {
-                        wrapper.style.position = '';
-                        wrapper.style.left = '';
-                        wrapper.style.top = '';
-                        wrapper.style.width = '';
-                        wrapper.style.height = '';
-                        wrapper.style.gridColumn = '';
-                        wrapper.style.gridRow = '';
-                    });
-                } else {
-                    gridContainer.classList.remove('ratio-1-1');
-                    layoutMasonry();
-                }
-            };
-
-            headerBottom.querySelectorAll('.ratio-switch-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    const targetRatio = btn.getAttribute('data-ratio');
-                    if (targetRatio && targetRatio !== currentRatioMode) {
-                        setRatioMode(targetRatio);
-                    }
-                });
-            });
 
             let draggedIndex = null;
             let isTouchDragging = false;
@@ -1790,12 +1753,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     rootMargin: window.innerWidth <= 768 ? '200px 50px' : '500px 150px',
                     threshold: 0
                 });
-
-                if (currentRatioMode === '1:1') {
-                    gridContainer.classList.add('ratio-1-1');
-                } else {
-                    gridContainer.classList.remove('ratio-1-1');
-                }
 
                 // Keep decoded thumbnails through a cache refresh, reorder or access edit.
                 // Match both URLs so a lock or thumbnail change still replaces the source.
@@ -2080,20 +2037,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             };
 
-            headerContainer.style.minHeight = '';
             renderGrid();
             if (currentReqId === loadGalleryReqId && setData) {
                 stats?.rendered(headerContainer, isAdmin, setData.archived === false && urls.length > 0);
             }
-            // The preview header lacks the live toolbar. Reserve its measured
-            // space on a repeat visit at the same width, including wrapped labels.
-            freshPayload.headerWidth = window.innerWidth;
-            freshPayload.headerHeight = headerContainer.getBoundingClientRect().height;
             setCachedData(cacheKey, freshPayload);
 
         } catch (error) {
             if (currentReqId !== loadGalleryReqId) return;
             loadFailed = true;
+            if (error.code === 'permission-denied') {
+                headerContainer.replaceChildren();
+                gridContainer.replaceChildren();
+                invalidateCache(cacheKey);
+            }
             loadingState.style.display = 'block';
             console.error("Error loading gallery:", error);
             loadingState.innerText = "An error occurred while loading the gallery.";

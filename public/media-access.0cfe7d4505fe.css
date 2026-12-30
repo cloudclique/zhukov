@@ -87,6 +87,9 @@ body:has(#lightbox) img[src*="/collections/v1/paid/"]:not([data-paid-view]) {
     transition: none !important;
 }
 img[data-paid-view] { transition: none !important; }
+:is(.masonry-item, .set-preview, .set-cover)[style*="--sample-tones"] {
+    background-image: var(--sample-tones);
+}
 /* Fade in once on first load. Removing access must hide the image immediately. */
 @media (prefers-reduced-motion: no-preference) {
     :is(.masonry-img, .set-photo)[data-paid-view="clear"] {
@@ -113,7 +116,8 @@ img[data-paid-view] { transition: none !important; }
     letter-spacing: .08em;
     min-height: 42px;
 }
-.lightbox > .media-action { margin-top: 16px; }
+/* The transformed frame paints its drop shadow above unpositioned siblings. */
+.lightbox > .media-action { position: relative; z-index: 1; margin-top: 16px; }
 .lightbox .lightbox-actions { flex-wrap: wrap; gap: .65rem; flex-shrink: 0; }
 .lightbox .lightbox-view-set-btn { min-height: 42px; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 .lightbox:has(.media-action:is(:not([hidden]),[data-pending])) { justify-content: safe center !important; }
@@ -245,7 +249,7 @@ button.set-offer[data-offer-group]:focus-visible { outline: 2px solid #111; outl
 body:has(.gallery-bulk-actions-bar.show) [data-language-picker] { visibility: hidden; }
 body:has(.gallery-bulk-actions-bar.show) .vogue-gallery-main { padding-bottom: min(52dvh, 17rem); }
 @media (max-width: 768px) {
-    .gallery-header-bottom, .gallery-header-controls { flex-wrap: wrap; gap: .55rem; max-width: 100%; }
+    .gallery-header-controls { flex-wrap: wrap; gap: .55rem; max-width: 100%; }
     .gallery-commerce > button { flex: 1 1 auto; }
     .gallery-bulk-actions-bar { gap: .36rem; padding: .48rem; }
     .gallery-bulk-actions-bar .bulk-btn { font-size: .69rem; letter-spacing: .01em; flex: auto; justify-content: center; }

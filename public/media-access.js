@@ -366,6 +366,7 @@ function release(img) {
     const state = locked.get(img);
     if (!state) return;
     locked.delete(img);
+    clearUnderlay(state);
     state.cancelRequest?.();
     state.cancelLoad?.();
     delete img.dataset.paidView;
@@ -450,6 +451,8 @@ function displayPrivate(img, state, blob, current) {
             if (!current() || img.currentSrc !== url || !img.naturalWidth) return;
             cleanup();
             img.dataset.paidView = 'clear';
+            if (state.underlay) state.fade = setTimeout(() => clearUnderlay(state), 180);
+            else clearUnderlay(state);
             resolve();
         }
         function failed() {
@@ -535,10 +538,10 @@ export function setPhotoSource(img, url) {
 // The public endpoint returns only the 8x8 colour sample. Share its request
 // and rendered blur between the thumbnail and lightbox, never private bytes.
 const previews = new Map();
-function publicPreview(path) {
+function publicPreview(path, priority = 'auto') {
     const key = path.replace(/_thumb\.webp$/, '.webp');
     if (!previews.has(key)) {
-        const pending = fetch(api + path, { credentials: 'omit', redirect: 'error' })
+        const pending = fetch(api + path, { credentials: 'omit', redirect: 'error', priority })
             .then(response => {
                 if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/svg+xml')) throw Error();
                 return response.text();
@@ -554,9 +557,36 @@ function publicPreview(path) {
     return previews.get(key);
 }
 
+// Fill slow tiles with two broad tones from the public 8x8 sample. No
+// private pixels, lock icon or intermediate image swap while access resolves.
+function clearUnderlay(state) {
+    clearTimeout(state.delay);
+    clearTimeout(state.fade);
+    state.underlay?.style.removeProperty('--sample-tones');
+    state.underlay = null;
+}
+
+function prepareUnderlay(img, state, sample) {
+    if (locked.get(img) !== state || state.blob || state.denied || !img.isConnected) return;
+    const colors = [...sample.svg.matchAll(/fill="#([a-f0-9]{6})"/gi)];
+    if (colors.length !== 64) return;
+    const tone = start => {
+        let r = 0, g = 0, b = 0;
+        for (let i = start; i < start + 32; i++) {
+            const value = Number.parseInt(colors[i][1], 16);
+            r += value >> 16;
+            g += (value >> 8) & 255;
+            b += value & 255;
+        }
+        return `rgb(${r >> 5} ${g >> 5} ${b >> 5})`;
+    };
+    state.underlay = img.parentElement;
+    state.underlay.style.setProperty('--sample-tones', `linear-gradient(${tone(0)}, ${tone(32)})`);
+}
+
 async function showPreview(img, state) {
     try {
-        const sample = await publicPreview(state.path);
+        const sample = await publicPreview(state.path, img.fetchPriority);
         if (locked.get(img) !== state) return;
         sample.preview ||= smoothPreview(sample.svg);
         paintPreview(img, state, sample.preview);
@@ -569,6 +599,7 @@ function paintPreview(img, state, preview) {
     function loaded() {
         if (locked.get(img) !== state || img.currentSrc !== (preview || api + state.path) || !img.naturalWidth) return;
         state.cancelLoad();
+        clearUnderlay(state);
         img.dataset.paidView = 'locked';
     }
     state.cancelLoad = () => {
@@ -593,7 +624,10 @@ function deny(img, state) {
         state = { path: state.path, group: state.group, user: state.user };
         locked.set(img, state);
     }
-    showPreview(img, state);
+    if (!state.denied) {
+        state.denied = true;
+        showPreview(img, state);
+    }
 }
 
 function authorizedThumb(item, user) {
@@ -622,13 +656,23 @@ async function reveal(img) {
     const state = { path: item.path, group: item.group, flow };
     locked.set(img, state);
 
-    // Start the public sample for likely guests, but choose the first visible
-    // image only after Firebase restores the account. Never flash a blur for
-    // a returning buyer, even on a slow connection.
+    item.priority = img === image || img.fetchPriority === 'high';
+    if (img !== image && item.priority) {
+        state.delay = setTimeout(() => {
+            if (state.blob || state.denied || locked.get(img) !== state) return;
+            publicPreview(item.path, 'low').then(sample => prepareUnderlay(img, state, sample)).catch(() => {});
+        }, 180);
+    }
     if (!ready) {
-        if (!flow && !document.documentElement.classList.contains('is-logged-in'))
-            publicPreview(item.path).catch(() => {});
+        // Guests can see the public preview immediately, even if Firebase is slow.
+        if (!flow && !auth.currentUser && !document.documentElement.classList.contains('is-logged-in'))
+            deny(img, state);
         await firstSession;
+        if (locked.get(img) !== state) return;
+        if (state.denied && auth.currentUser && !auth.currentUser.isAnonymous) {
+            release(img);
+            return reveal(img);
+        }
     }
     const user = auth.currentUser;
     state.user = user;
@@ -637,16 +681,18 @@ async function reveal(img) {
     if (!current()) return;
     if (!user || user.isAnonymous) return deny(img, state);
     const hint = hintFor(item, user);
-    item.priority = img === image || img.fetchPriority === 'high';
     try {
         const check = access(item, user);
         // Hints only affect scheduling. Both the collection and individual
         // file must still be authorized by the Worker before anything appears.
-        const likelyAllowed = hint === true || (hint === undefined && item.priority &&
+        const likelyAllowed = hint === true || (hint === undefined &&
             document.documentElement.classList.contains('is-admin'));
         const earlyView = !flow && likelyAllowed && item.path.endsWith('_thumb.webp')
             ? privateView(item, user, state).catch(() => null) : null;
-        if (!flow && hint === false) publicPreview(item.path).catch(() => {});
+        if (!flow && !likelyAllowed) {
+            // Run the public read alongside the check, not one network trip later.
+            publicPreview(item.path, img.fetchPriority).catch(() => {});
+        }
         const permission = await check;
         if (!current()) return;
         if (permission.allowed !== true) return deny(img, state);
@@ -672,8 +718,11 @@ const offers = new WeakMap();
 export function watchOffer(button, url) {
     const item = media(url);
     if (!item?.paid || item.group !== button.dataset.offerGroup) return;
+    if (ready && button.closest('.gallery-commerce') && hintFor(item, auth.currentUser) === true)
+        button.hidden = true;
     offers.set(button, item);
-    visible.observe(button);
+    if (button.hidden) checkOffer(button);
+    else visible.observe(button);
 }
 
 function checkOffer(target) {

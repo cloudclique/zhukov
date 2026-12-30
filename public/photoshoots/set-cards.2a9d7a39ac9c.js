@@ -1,5 +1,5 @@
 import { collectionApi, showOffer } from '../collection-shop.js?v=3';
-import { setPhotoSource, watchOffer } from '/media-access.d5837ac7f84e.js?v=5';
+import { setPhotoSource, watchOffer } from '/media-access.85f74643ad34.js?v=5';
 import { isDataEqual } from '../site-cache.js';
 
 const tr = value => window.zhLocale.text(value);
