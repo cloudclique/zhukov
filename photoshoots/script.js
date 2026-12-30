@@ -535,6 +535,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     loadedCategories.push({
                         categoryId: doc.id,
                         categoryName: data.categoryName || 'Unknown Photo set',
+                        description: data.description || '',
                         modelName: data.modelName || 'Unknown',
                         theme: data.theme || 'None',
                         date: data.date || '1970-01-01T00:00:00.000Z',
