@@ -1,4 +1,5 @@
-const editions=['references-v4','guide-2'];
+// Positions correspond to the guide numbers used in the filter and saved pose IDs.
+const editions=['references-v4','guide-2','guide-3','guide-4','guide-5','guide-6','guide-7'];
 
 export function picture(item,src){
     const frame=document.createElement('span');

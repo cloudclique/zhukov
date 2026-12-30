@@ -1,7 +1,7 @@
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js';
 import { doc, onSnapshot, setDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js';
 import { app, db, firebaseConfig } from '../firebase-config.js';
-import { picture, references } from './references.js?v=2';
+import { picture, references } from './references.js?v=3';
 
 const auth=getAuth(app);
 const el=id=>document.getElementById(id);
