@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ZHUKOV — Bảng ý tưởng</title>
     <link rel="stylesheet" href="/styles.ce52db6b4b32.css?v=75">
-    <link rel="stylesheet" href="/moodboard/moodboard.a2660a6cc294.css?v=67">
+    <link rel="stylesheet" href="/moodboard/moodboard.e3789ed5162c.css?v=67">
     <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/assets/fonts/vi.css?v=1">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/vi-NotoSerifDisplay.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/vi-Inter.woff2">
-    <link rel="modulepreload" href="/moodboard/moodboard.6ec3a83cc03d.js?v=2.9">
+    <link rel="modulepreload" href="/moodboard/moodboard.020702de6e7c.js?v=2.9">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
     <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/moodboard/">
@@ -128,16 +128,15 @@
                 <!-- Visual Box / Marquee Area Selection Box -->
                 <div id="selection-marquee" class="selection-marquee"></div>
 
-                <!-- Transformable 6000x6000 World Container -->
+                <!-- Move the scaled content as one surface. Keep editing coordinates in world units. -->
                 <div id="canvas-world" class="canvas-world">
-                    <!-- Layer 1: Vector Drawing Layer for Pen & Eraser (Zero-VRAM SVG) -->
-                    <svg id="drawing-layer" class="drawing-layer" viewBox="0 0 6000 6000" width="6000" height="6000">
-                        <g id="drawing-paths-group"></g>
-                        <path id="active-stroke-path" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:none;"></path>
-                    </svg>
-                    
-                    <!-- Layer 2: Interactive DOM Elements (Photos, Text, Sticky Notes) -->
-                    <div id="elements-container" class="elements-container"></div>
+                    <div id="board-content">
+                        <svg id="drawing-layer" class="drawing-layer" viewBox="0 0 6000 6000" width="6000" height="6000">
+                            <g id="drawing-paths-group"></g>
+                            <path id="active-stroke-path" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:none;"></path>
+                        </svg>
+                        <div id="elements-container" class="elements-container"></div>
+                    </div>
                 </div>
             </div>
 
@@ -514,6 +513,6 @@
     </div>
 
     <!-- Main Moodboard Studio Script -->
-    <script type="module" src="/moodboard/moodboard.6ec3a83cc03d.js?v=2.9"></script>
+    <script type="module" src="/moodboard/moodboard.020702de6e7c.js?v=2.9"></script>
 </body>
 </html>
