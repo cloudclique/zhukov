@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ZHUKOV — Moodboard</title>
     <link rel="stylesheet" href="/styles.ce52db6b4b32.css?v=75">
-    <link rel="stylesheet" href="/moodboard/moodboard.e192f0e2937f.css?v=66">
+    <link rel="stylesheet" href="/moodboard/moodboard.6b2a3a6e0805.css?v=67">
     <link rel="preconnect" href="https://zhukov-studio.dener4826.workers.dev" crossorigin>
     <link rel="dns-prefetch" href="https://zhukov-studio.dener4826.workers.dev">
     <link rel="preconnect" href="https://firestore.googleapis.com">
@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/assets/fonts/latin.css?v=1">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/latin-InstrumentSerif.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/latin-Inter.woff2">
-    <link rel="modulepreload" href="/moodboard/moodboard.d7e275cabd55.js?v=2.8">
+    <link rel="modulepreload" href="/moodboard/moodboard.0e2b0ee14226.js?v=2.9">
     <link rel="modulepreload" href="/firebase-config.js">
     <link rel="stylesheet" href="/language.css?v=6">
     <link rel="alternate" hreflang="en" href="https://zhukov.studio/en/moodboard/">
@@ -111,7 +111,13 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" stroke-width="2"/></svg>
                         <span>Impostazioni</span>
                     </button>
+                    <button id="board-options-toggle" class="compact-toggle" type="button" aria-label="Opzioni per il tavolo" aria-controls="board-options" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                    </button>
                 </div>
+            </div>
+            <div class="board-popover" id="board-options" hidden>
+                <div class="board-summary"><strong id="board-options-title" translate="no"></strong></div>
             </div>
 
             <!-- Viewport that captures Pan, Zoom, and Drag gestures -->
@@ -221,7 +227,11 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     <span>Inchiostro chiaro</span>
                 </button>
+                <button id="board-add-toggle" class="compact-toggle" type="button" aria-label="Aggiungi al moodboard" aria-controls="board-add-menu" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+                </button>
             </div>
+            <div class="board-popover" id="board-add-menu" hidden></div>
 
             <!-- Tool Options Sub-Drawer (Pen Colors & Brush Sizes) -->
             <div id="pen-options-drawer" class="tool-options-drawer">
@@ -263,7 +273,7 @@
                 <button id="hud-zoom-in" class="hud-btn" title="Zoom In (+)">+</button>
                 <div class="tool-separator" style="height: 18px;"></div>
                 <button id="hud-reset-view" class="hud-btn" title="Reset View (Spazio)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><rect x="8" y="9" width="8" height="6" rx="1"/></svg>
                 </button>
             </div>
         </div>
@@ -504,6 +514,6 @@
     </div>
 
     <!-- Main Moodboard Studio Script -->
-    <script type="module" src="/moodboard/moodboard.d7e275cabd55.js?v=2.8"></script>
+    <script type="module" src="/moodboard/moodboard.0e2b0ee14226.js?v=2.9"></script>
 </body>
 </html>

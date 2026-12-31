@@ -17,7 +17,7 @@ export function canvasSource(url, thumb) {
 export function canvasImages(viewport,auth){
     const jobs=new Map(),queue=new Set();
     const limit=matchMedia('(pointer:coarse), (max-width:768px)').matches?4:8;
-    let running=0;
+    let running=0,moving=false;
     const observer=new IntersectionObserver(entries=>{
         for(const entry of entries){
             const job=jobs.get(entry.target);
@@ -31,7 +31,9 @@ export function canvasImages(viewport,auth){
         drain();
     },{root:viewport,rootMargin:'280px'});
     function drain(){
-        while(running<limit&&queue.size){
+        // Keep a single slot active during navigation so a fast swipe doesn't
+        // start a full batch of downloads and decodes for every passing row.
+        while(running<(moving?1:limit)&&queue.size){
             let next;
             for(const job of queue){
                 next??=job;
@@ -111,5 +113,9 @@ export function canvasImages(viewport,auth){
     window.addEventListener('online',()=>{
         for(const job of jobs.values())if(job.state==='failed')watch(job);
     });
-    return {set,remove,clearFrames};
+    function setMoving(value){
+        moving=value;
+        if(!value)drain();
+    }
+    return {set,remove,clearFrames,setMoving};
 }

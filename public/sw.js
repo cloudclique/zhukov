@@ -1,6 +1,6 @@
 // Static pages have identical HTML for /page/ and /page/index.html.
 // Never drop the version of a script or stylesheet when matching it.
-const CACHE_NAME_STATIC = 'zhukov-static-v136';
+const CACHE_NAME_STATIC = 'zhukov-static-v137';
 const CACHE_NAME_IMAGES = 'zhukov-images-v3';
 const CORE_ASSETS = [
     '/', '/styles.ce52db6b4b32.css?v=75', '/language.css?v=6', '/site-components.340dbd40c20f.js?v=53', '/script.0b21c9fb30ea.js?v=78',
@@ -29,7 +29,7 @@ const PAGE_ASSETS = {
     '/basket/': ['/basket/basket.7dff5b51df27.css?v=3', '/basket/basket.39e8c37d6237.js?v=3', '/collection-shop.js?v=3'],
     '/payment/': ['/basket/basket.7dff5b51df27.css?v=3', '/basket/basket.39e8c37d6237.js?v=3', '/collection-shop.js?v=3'],
     '/upload/': ['/upload/upload.css?v=29', '/photoshoots/set-cover.css?v=1', '/upload/upload.765a403a591f.js?v=33', ...PHOTO_ASSETS],
-    '/moodboard/': ['/moodboard/moodboard.e192f0e2937f.css?v=66', '/moodboard/moodboard.d7e275cabd55.js?v=2.8', '/moodboard/canvas-images.2caf127effd7.js?v=2', '/moodboard/pose-frames.65b05dbdd1ec.js?v=2', '/moodboard/image-size.fecb9510172b.js?v=1', '/cloudflare-storage.js'],
+    '/moodboard/': ['/moodboard/moodboard.6b2a3a6e0805.css?v=67', '/moodboard/moodboard.0e2b0ee14226.js?v=2.9', '/moodboard/canvas-images.f6daa25bfdcf.js?v=3', '/moodboard/pose-frames.65b05dbdd1ec.js?v=2', '/moodboard/image-size.fecb9510172b.js?v=1', '/moodboard/compact-tools.a3806b3284e7.js?v=1', '/cloudflare-storage.js'],
     '/mood-dash/': ['/mood-dash/mood-dash.css?v=3', '/mood-dash/mood-dash.33444271745a.js?v=5', '/moodboard/pose-frames.65b05dbdd1ec.js?v=2']
 };
 
