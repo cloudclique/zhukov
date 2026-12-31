@@ -2792,6 +2792,16 @@ select.form-input option:hover {
 /* Keep the board as one moving surface. Blurred panels above it otherwise
    resample the moving images, even when the controls haven't changed. */
 @media (pointer: coarse), (max-width: 1120px) {
+    /* A blurred note forces the photos and strokes around it into separate
+       surfaces. Keep the notes in the same paint pass as the other cards. */
+    .canvas-world .note-dark {
+        background: #1c2536;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    .canvas-view :is(.canvas-top-bar,.floating-toolbar,.hud-controls) {
+        will-change: transform;
+    }
     #canvas-view :is(.board-meta-bar,.top-history-btns,.floating-toolbar,.hud-controls,
             .tool-options-drawer,.selection-toolbar,.group-tag-item,.groups-empty-tip,.groups-sidebar) {
         backdrop-filter: none;
