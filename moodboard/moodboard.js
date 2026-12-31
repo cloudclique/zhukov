@@ -97,6 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const canvasViewport = document.getElementById('canvas-viewport');
     const images = canvasImages(canvasViewport, auth);
     const canvasWorld = document.getElementById('canvas-world');
+    const boardContent = document.getElementById('board-content');
     const elementsContainer = document.getElementById('elements-container');
     drawingCanvas = document.getElementById('drawing-layer');
     drawingPathsGroup = document.getElementById('drawing-paths-group');
@@ -1846,10 +1847,29 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('resize', () => { inputRect = null; });
 
     // --- Canvas Viewport Navigation (Pan & Zoom) ---
+    // On touchscreens a full-size world can exhaust the tile budget even at
+    // 10% zoom. Size the layout in coarse steps and move it at the exact scale.
+    const adaptiveZoom = boardContent && CSS.supports('zoom', 'calc(1 / 2)') &&
+        matchMedia('(any-pointer: coarse), (max-width: 1120px)').matches;
+    if (adaptiveZoom) canvasWorld.classList.add('adaptive-zoom');
+    const detailLevel = scale => Math.min(1, 2 ** Math.round(Math.log2(scale)));
+    let overviewScale = 1 / 8;
+    let contentScale = 1;
+    let navigating = false;
     function paintWorld() {
-        // Keep one transform throughout a gesture and at rest. Toggling
-        // will-change here discarded the board's tiles after every touch.
-        canvasWorld.style.transform = `translate3d(${viewportPanX}px, ${viewportPanY}px, 0) scale(${viewportScale})`;
+        if (adaptiveZoom) {
+            const ratio = viewportScale / contentScale;
+            // Reuse the current layout through a pinch, except for very large
+            // changes. Restore detail when the fingers lift. The dead band
+            // prevents repeated layout changes near a zoom boundary.
+            const limit = navigating ? 4 : 1.5;
+            if ((ratio < 1 / limit && contentScale > overviewScale) || (ratio > limit && contentScale < 1)) {
+                contentScale = Math.max(overviewScale, detailLevel(viewportScale));
+                boardContent.style.setProperty('--board-detail', contentScale);
+                boardContent.classList.toggle('overview', contentScale < 1);
+            }
+        }
+        canvasWorld.style.transform = `translate3d(${viewportPanX}px, ${viewportPanY}px, 0) scale(${viewportScale / contentScale})`;
     }
     const updateViewportTransform = () => {
         paintWorld();
@@ -1859,7 +1879,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const scheduleViewportPaint = frameTask(updateViewportTransform);
-    let navigating = false;
     function beginNavigation() {
         scheduleViewportPaint.cancel();
         stopViewportAnimation();
@@ -2025,6 +2044,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Auto zoom: compute the exact scale needed to fit all items (allows zoom down to 0.04x)
         const targetScale = Math.max(0.04, Math.min(1.0, Math.min(scaleX, scaleY)));
+        // Once the board fits, reuse its overview instead of rebuilding it on
+        // every smaller pinch. Cap the 6000-unit workspace at 750 CSS pixels.
+        overviewScale = Math.min(1 / 8, detailLevel(targetScale));
 
         const centerX = (minX + maxX) / 2;
         const centerY = (minY + maxY) / 2;
@@ -2777,21 +2799,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const isViewer = !activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode');
-        if (isViewer) {
-            // View-Only mode: every drag interaction pans the canvas (move tool)
-            stopViewportAnimation();
-            isPanning = true;
-            panStartX = e.clientX - viewportPanX;
-            panStartY = e.clientY - viewportPanY;
-            canvasViewport.classList.add('is-panning');
-            return;
-        }
+        const isBackground = e.target === canvasViewport || e.target === canvasWorld || e.target === boardContent ||
+            e.target === elementsContainer || drawingCanvas.contains(e.target);
 
-        // If clicking background/canvas/elements-container directly
-        const isBackground = e.target === canvasViewport || e.target === drawingCanvas || e.target === drawingPathsGroup || e.target === activeStrokePath || e.target === elementsContainer || e.target === canvasWorld || (e.target.closest && e.target.closest('#drawing-layer') !== null);
-        
-        if (isSpacePressed || activeTool === 'move' || (activeTool === 'select' && isBackground && e.button !== 0)) {
-            if (activeTouches.size >= 2 || (e.pointerType === 'touch' && activeTouches.size > 1)) {
+        if (isViewer || isSpacePressed || activeTool === 'move' || (activeTool === 'select' && isBackground && e.button !== 0)) {
+            if (activeTouches.size >= 2) {
                 isPanning = false;
                 return;
             }
@@ -2800,7 +2812,8 @@ document.addEventListener('DOMContentLoaded', () => {
             isPanning = true;
             panStartX = e.clientX - viewportPanX;
             panStartY = e.clientY - viewportPanY;
-            canvasViewport.classList.add('is-panning');
+            // Changing the cursor on every card also repaints all the notes.
+            if (e.pointerType !== 'touch') canvasViewport.classList.add('is-panning');
         } else if (activeTool === 'select' && isBackground && e.button === 0) {
             if (activeTouches.size >= 2) {
                 return; // Never start marquee if 2 fingers are touching

@@ -588,17 +588,44 @@ body.moodboard-body.touch-scroll-mode.header-is-scrolled .dashboard-view {
     cursor: crosshair;
 }
 
-/* World Container (transformed with pan/zoom) */
+/* Let the scaled content determine the bounds of the moving layer. */
 .canvas-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.canvas-world.adaptive-zoom {
+    will-change: transform;
+}
+
+#board-content {
     position: absolute;
     top: 0;
     left: 0;
     width: 6000px;
     height: 6000px;
-    transform-origin: 0 0;
+    zoom: var(--board-detail, 1);
 }
 
-/* Vector Drawing Layer - ALWAYS overlaps DOM elements (Zero-VRAM SVG) */
+/* CSS zoom rounds a 1px border up on small cards. Padding scales exactly. */
+#board-content.overview .img-inner {
+    border: 0;
+    padding: 1px;
+}
+
+/* Keep the textarea's wrapping and line metrics at their editing size. */
+#board-content.overview .note-body {
+    zoom: calc(1 / var(--board-detail));
+    flex: none;
+    width: calc(100% / var(--board-detail));
+    height: calc(100% / var(--board-detail));
+    transform-origin: 0 0;
+    transform: scale(var(--board-detail));
+}
+
+/* Vector drawings sit above the cards. */
 .drawing-layer {
     position: absolute;
     top: 0;
