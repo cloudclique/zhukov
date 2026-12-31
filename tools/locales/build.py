@@ -173,7 +173,7 @@ VERSIONED_ASSETS = (
     'moodboard/pose-frames.js', 'moodboard/canvas-images.js', 'moodboard/moodboard.css',
     'moodboard/image-size.js', 'mood-dash/mood-dash.js',
     'photoshoots/gallery.css', 'poses/references.js', 'poses/poses.js', 'poses/poses.css',
-    'moodboard/moodboard.js',
+    'moodboard/compact-tools.js', 'moodboard/moodboard.js',
 )
 ASSET_URL = re.compile(r"""(?<=["'])(?:/(?!/)|\.\.?/)[\w./-]+\.(?:js|css)(?=\?v=)""")
 

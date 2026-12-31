@@ -4,9 +4,10 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, onSnaps
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
-import { canvasImages, canvasSource } from './canvas-images.js?v=2';
+import { canvasImages, canvasSource } from './canvas-images.js?v=3';
 import { removeBoardFrames } from './pose-frames.js?v=2';
 import { boardUpload } from './image-size.js?v=1';
+import { compactTools } from './compact-tools.js?v=1';
 
 // Initialize Firebase Auth
 const auth = getAuth(app);
@@ -83,7 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnToggleGroups = document.getElementById('btn-toggle-groups');
     const btnCloseGroups = document.getElementById('btn-close-groups');
     const groupsCountBadge = document.getElementById('groups-count-badge');
-    let isGroupsSidebarManuallyClosed = false;
+    const compactCanvas = matchMedia('(max-width: 1120px), (pointer: coarse)');
+    let isGroupsSidebarManuallyClosed = compactCanvas.matches;
     const btnUndoAction = document.getElementById('btn-undo-action');
     const btnRedoAction = document.getElementById('btn-redo-action');
     const btnDeleteSelected = document.getElementById('btn-delete-selected');
@@ -132,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const newBoardCollabs = document.getElementById('new-board-collabs');
 
     const btnBoardSettings = document.getElementById('btn-board-settings');
+    const tools = compactTools();
     const modalBoardSettings = document.getElementById('modal-board-settings');
     const settingsBoardTitle = document.getElementById('settings-board-title');
     const settingsBoardDesc = document.getElementById('settings-board-desc');
@@ -937,6 +940,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             tag.addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (compactCanvas.matches) btnCloseGroups.click();
                 if (canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode')) {
                     zoomToGroup(grp);
                     return;
@@ -975,6 +979,12 @@ document.addEventListener('DOMContentLoaded', () => {
             isGroupsSidebarManuallyClosed = true;
         });
     }
+
+    compactCanvas.addEventListener('change', () => {
+        isGroupsSidebarManuallyClosed = compactCanvas.matches;
+        if (isGroupsSidebarManuallyClosed) groupsSidebar.style.display = 'none';
+        else renderGroupTags();
+    });
 
     const createGroupFromSelection = async () => {
         const isViewer = !activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode');
@@ -1487,6 +1497,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // ONLY admin can change the name of a moodboard, description, and who the collaborators are
         const canEditSettings = Boolean(currentUser && currentIsAdmin);
+        if (!canEditCanvas && !document.body.classList.contains('is-viewer-mode')) tools.close();
         toolAddPose.hidden = !canEditSettings || activeBoardId.startsWith('local_');
         if (toolAddPose.hidden) endPosePicker();
 
@@ -1616,6 +1627,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const openMoodboard = (boardId) => {
         endPosePicker();
+        resetNavigation();
         const generation = ++boardGeneration;
         images.clearFrames();
         cancelElementGesture();
@@ -1623,7 +1635,9 @@ document.addEventListener('DOMContentLoaded', () => {
         scheduleViewportPaint.cancel();
         activeBoardId = boardId;
         activeBoardCanEdit = false;
-        isGroupsSidebarManuallyClosed = false;
+        isGroupsSidebarManuallyClosed = compactCanvas.matches;
+        groupsSidebar.style.display = 'none';
+        tools.close();
         document.body.classList.add('inside-board');
         if (dashboardView) dashboardView.style.display = 'none';
         if (canvasView) canvasView.style.display = 'flex';
@@ -1760,6 +1774,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const exitBoardToDashboard = async () => {
         endPosePicker();
+        tools.close();
+        resetNavigation();
         boardGeneration++;
         images.clearFrames();
         moodboardLoader.hide();
@@ -1787,11 +1803,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Touch gesture state for mobile pinch zoom & two-finger pan ---
-    let activeTouches = new Map();
-    let initialPinchDistance = null;
-    let initialPinchScale = 1.0;
-    let initialPinchCenter = { x: 0, y: 0 };
-    let lastTouchCenter = null;
+    const activeTouches = new Map();
+    let pinch = null;
 
     // Pointer events can arrive faster than the screen refreshes. Keep the latest
     // input and allow a final synchronous paint before recording an edit.
@@ -1833,14 +1846,35 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('resize', () => { inputRect = null; });
 
     // --- Canvas Viewport Navigation (Pan & Zoom) ---
-    const updateViewportTransform = () => {
+    function paintWorld() {
         canvasWorld.style.transform = `translate(${viewportPanX}px, ${viewportPanY}px) scale(${viewportScale})`;
+    }
+    const updateViewportTransform = () => {
+        paintWorld();
         const zoom = `${Math.round(viewportScale * 100)}%`;
         if (hudZoomDisplay.textContent !== zoom) hudZoomDisplay.textContent = zoom;
         if (activeTool === 'eraser') updateEraserCursor();
     };
 
     const scheduleViewportPaint = frameTask(updateViewportTransform);
+    // Keep a single composited world while fingers move. Removing this hint
+    // afterwards lets the browser sharpen text at the new scale and free tiles.
+    let settleTimer;
+    function beginNavigation() {
+        clearTimeout(settleTimer);
+        scheduleViewportPaint.cancel();
+        stopViewportAnimation();
+        canvasWorld.style.willChange = 'transform';
+        images.setMoving(true);
+    }
+    function settleNavigation() {
+        clearTimeout(settleTimer);
+        updateViewportTransform();
+        settleTimer = setTimeout(() => {
+            canvasWorld.style.willChange = '';
+            images.setMoving(false);
+        }, 120);
+    }
     // Keep the part of the canvas being edited in view across device rotation.
     // Ignore height-only changes caused by an on-screen keyboard.
     let previousSize;
@@ -2047,122 +2081,95 @@ document.addEventListener('DOMContentLoaded', () => {
     // Touch & Pinch-to-zoom and Two-Finger Pan on Mobile / Tablets
     const cancelElementGesture = () => {
         handleElementDragMove.cancel();
+        finishTouchDrag(false);
         handleElementTransformMove.cancel();
         isDraggingElement = false;
         isTransformingElement = false;
         elementsContainer.classList.remove('is-dragging-active');
     };
 
-    const handleTouchStartGlobal = (e) => {
-        if (poseLibrary.open) return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-            const touch = e.changedTouches[i];
-            activeTouches.set(touch.identifier, { x: touch.clientX, y: touch.clientY });
+    // Pointer input is scoped to the canvas. A second finger can land on any
+    // element, including a handle, without starting an edit of its own.
+    function anchorPinch() {
+        const [a, b] = activeTouches.values();
+        const { left, top } = canvasViewport.getBoundingClientRect();
+        const x = (a.x + b.x) / 2 - left;
+        const y = (a.y + b.y) / 2 - top;
+        pinch = {
+            left, top, worldX: (x - viewportPanX) / viewportScale,
+            worldY: (y - viewportPanY) / viewportScale,
+            scalePerPixel: viewportScale / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+        };
+    }
+
+    canvasViewport.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'touch') return;
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 1) {
+            if (activeTool === 'move' || !activeBoardCanEdit) beginNavigation();
+            return;
         }
+        e.stopPropagation();
+        if (activeTouches.size > 2) return;
+        beginNavigation();
+        isPanning = false;
+        isMarqueeSelecting = false;
+        scheduleSelectionPaint.cancel();
+        selectionMarquee?.classList.remove('active');
+        if (isDraggingElement || isTransformingElement) cancelElementGesture();
+        if (isDrawingStroke) endStroke();
+        if (selectedElementIds.size || selectedElementId) deselectAll();
+        scheduleEraserCursor.cancel();
+        eraserCursor?.classList.remove('visible');
+        anchorPinch();
+    }, { capture: true, passive: true });
 
-        if (activeTouches.size >= 2 || (e.touches && e.touches.length >= 2)) {
-            // Cancel single-finger panning immediately to prevent conflicts
-            isPanning = false;
-            if (!isSpacePressed && activeTool !== 'move') {
-                canvasViewport.classList.remove('is-panning');
-            }
+    function movePinch() {
+        const [a, b] = activeTouches.values();
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        viewportScale = Math.max(.05, Math.min(4, pinch.scalePerPixel * distance));
+        viewportPanX = (a.x + b.x) / 2 - pinch.left - pinch.worldX * viewportScale;
+        viewportPanY = (a.y + b.y) / 2 - pinch.top - pinch.worldY * viewportScale;
+        // Pointer moves are already aligned to display updates on many tablets.
+        // Set just the transform now, without reading layout or queuing another frame.
+        paintWorld();
+    }
 
-            // Cancel marquee selection immediately
-            if (isMarqueeSelecting) {
-                isMarqueeSelecting = false;
-                if (selectionMarquee) selectionMarquee.classList.remove('active');
-            }
-            // Cancel any element drag or transform immediately
-            if (isDraggingElement || isTransformingElement) cancelElementGesture();
-            if (isDrawingStroke) endStroke();
-
-            stopViewportAnimation();
-            if (selectedElementIds.size || selectedElementId) deselectAll();
-
-            if (e.touches && e.touches.length >= 2) {
-                const t1 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                const t2 = { x: e.touches[1].clientX, y: e.touches[1].clientY };
-                initialPinchDistance = Math.hypot(t2.x - t1.x, t2.y - t1.y);
-                initialPinchScale = viewportScale;
-                initialPinchCenter = { x: (t1.x + t2.x) / 2, y: (t1.y + t2.y) / 2 };
-                lastTouchCenter = { ...initialPinchCenter };
-            } else {
-                const [t1, t2] = Array.from(activeTouches.values());
-                if (t1 && t2) {
-                    initialPinchDistance = Math.hypot(t2.x - t1.x, t2.y - t1.y);
-                    initialPinchScale = viewportScale;
-                    initialPinchCenter = { x: (t1.x + t2.x) / 2, y: (t1.y + t2.y) / 2 };
-                    lastTouchCenter = { ...initialPinchCenter };
-                }
-            }
+    function finishTouch(e) {
+        if (e.pointerType !== 'touch') return false;
+        if (!activeTouches.delete(e.pointerId)) return true;
+        if (activeTouches.size >= 2) {
+            anchorPinch();
+            return true;
         }
-    };
-
-    window.addEventListener('touchstart', handleTouchStartGlobal, { passive: true, capture: true });
-
-    canvasViewport.addEventListener('touchmove', (e) => {
-        if (activeTouches.size >= 2 || (e.touches && e.touches.length >= 2)) {
-            // Guarantee 1-finger pointermove and drag are completely disabled during 2-finger gestures
-            isPanning = false;
-            if (isMarqueeSelecting) {
-                isMarqueeSelecting = false;
-                if (selectionMarquee) selectionMarquee.classList.remove('active');
-            }
-            if (isDraggingElement || isTransformingElement) cancelElementGesture();
-
-            if (e.touches && e.touches.length >= 2) {
-                e.preventDefault();
-                const t1 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                const t2 = { x: e.touches[1].clientX, y: e.touches[1].clientY };
-                const currentDist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
-                const currentCenter = { x: (t1.x + t2.x) / 2, y: (t1.y + t2.y) / 2 };
-
-                if (!initialPinchDistance) {
-                    initialPinchDistance = currentDist;
-                    initialPinchScale = viewportScale;
-                    initialPinchCenter = { ...currentCenter };
-                    lastTouchCenter = { ...currentCenter };
-                    return;
-                }
-
-                // Two-finger Pan
-                if (lastTouchCenter) {
-                    const panDx = currentCenter.x - lastTouchCenter.x;
-                    const panDy = currentCenter.y - lastTouchCenter.y;
-                    viewportPanX += panDx;
-                    viewportPanY += panDy;
-                }
-                lastTouchCenter = { ...currentCenter };
-
-                // Two-finger Zoom (allow zooming from 5% to 400%)
-                const scaleFactor = currentDist / initialPinchDistance;
-                const newScale = Math.max(0.05, Math.min(4.0, initialPinchScale * scaleFactor));
-                zoomAroundPoint(currentCenter.x, currentCenter.y, newScale);
+        if (pinch) {
+            pinch = null;
+            if (activeTouches.size && activeTool === 'move' && e.type !== 'pointercancel') {
+                const [finger] = activeTouches.values();
+                panStartX = finger.x - viewportPanX;
+                panStartY = finger.y - viewportPanY;
+                isPanning = true;
+                return true;
             }
         }
-    }, { passive: false });
+        if (canvasWorld.style.willChange) settleNavigation();
+        return false;
+    }
 
-    const handleTouchEnd = (e) => {
-        for (let i = 0; i < e.changedTouches.length; i++) {
-            activeTouches.delete(e.changedTouches[i].identifier);
-        }
-        if (activeTouches.size < 2 || (e.touches && e.touches.length < 2)) {
-            initialPinchDistance = null;
-            lastTouchCenter = null;
-            isPanning = false; // Reset single-finger panning so lifting a finger never jumps
-        }
-        if (e.touches && e.touches.length === 0) {
-            activeTouches.clear();
-            isPanning = false;
-        }
-    };
-    window.addEventListener('touchend', handleTouchEnd, { passive: true, capture: true });
-    window.addEventListener('touchcancel', handleTouchEnd, { passive: true, capture: true });
+    function resetNavigation() {
+        activeTouches.clear();
+        pinch = null;
+        isPanning = false;
+        isSpacePressed = false;
+        canvasViewport.classList.remove('is-panning');
+        if (canvasWorld.style.willChange) settleNavigation();
+    }
+    window.addEventListener('blur', resetNavigation);
 
     // Viewport Panning Drag (Middle click, Spacebar + Click, or Move Tool)
     let isSpacePressed = false;
     window.addEventListener('keydown', (e) => {
-        if (poseLibrary.open) return;
+        if (poseLibrary.open || tools.isOpen()) return;
         if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
             isSpacePressed = true;
             canvasViewport.classList.add('is-panning');
@@ -2271,7 +2278,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const scheduleEraserCursor = frameTask(updateEraserCursor);
     window.addEventListener('pointermove', (e) => {
-        if (activeTool === 'eraser' && !isPanning) {
+        if (activeTool === 'eraser' && !isPanning && !pinch) {
             scheduleEraserCursor(e);
         }
     });
@@ -2282,7 +2289,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     canvasViewport.addEventListener('pointerenter', (e) => {
-        if (activeTool === 'eraser' && !isPanning) {
+        if (activeTool === 'eraser' && !isPanning && !pinch) {
             updateEraserCursor(e);
         }
     });
@@ -2334,8 +2341,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (toolSelect) toolSelect.addEventListener('click', () => setTool('select'));
     if (toolMove) toolMove.addEventListener('click', () => setTool('move'));
-    if (toolPen) toolPen.addEventListener('click', () => setTool('pen'));
-    if (toolEraser) toolEraser.addEventListener('click', () => setTool('eraser'));
+    function chooseDrawingTool(name, drawer) {
+        if (activeTool === name && canvasView.classList.contains('is-compact')) drawer.classList.toggle('show');
+        else setTool(name);
+    }
+    if (toolPen) toolPen.addEventListener('click', () => chooseDrawingTool('pen', penOptionsDrawer));
+    if (toolEraser) toolEraser.addEventListener('click', () => chooseDrawingTool('eraser', eraserOptionsDrawer));
 
     // Pen colors & brush sizes
     document.querySelectorAll('.color-dot').forEach(dot => {
@@ -2847,17 +2858,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('pointermove', (e) => {
-        if (activeTouches.size >= 2 || (e.pointerType === 'touch' && activeTouches.size > 1)) {
-            if (isPanning) {
-                isPanning = false;
-                if (!isSpacePressed && activeTool !== 'move') canvasViewport.classList.remove('is-panning');
-            }
+        if (e.pointerType === 'touch') {
+            const finger = activeTouches.get(e.pointerId);
+            if (!finger) return;
+            finger.x = e.clientX;
+            finger.y = e.clientY;
+            if (pinch) return movePinch();
+        } else if (activeTouches.size) {
             return;
         }
         if (isPanning) {
             viewportPanX = e.clientX - panStartX;
             viewportPanY = e.clientY - panStartY;
-            scheduleViewportPaint();
+            if (e.pointerType === 'touch') paintWorld();
+            else scheduleViewportPaint();
         } else if (isMarqueeSelecting) {
             if (activeTouches.size >= 2) {
                 isMarqueeSelecting = false;
@@ -2920,13 +2934,15 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (isDrawingStroke) {
             drawStroke(e);
         } else if (isDraggingElement) {
-            handleElementDragMove(e);
+            if (touchDrag) previewTouchDrag(e);
+            else handleElementDragMove(e);
         } else if (isTransformingElement) {
             handleElementTransformMove(e);
         }
     });
 
     const handlePointerEnd = (e) => {
+        if (finishTouch(e)) return;
         try {
             if (e && canvasViewport.releasePointerCapture) {
                 canvasViewport.releasePointerCapture(e.pointerId);
@@ -2944,7 +2960,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (isPanning) {
             isPanning = false;
-            if (!isSpacePressed && activeTool !== 'move') canvasViewport.classList.remove('is-panning');
+            if (!isSpacePressed) canvasViewport.classList.remove('is-panning');
         }
         if (isMarqueeSelecting) {
             scheduleSelectionPaint.flush();
@@ -3385,6 +3401,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let dragItemInitialPositions = new Map();
     let dragPathInitialPoints = new Map();
     let dragGroupInitialBbox = null;
+    let touchDrag = null;
 
     const startElementDrag = (item, e) => {
         if (!activeBoardCanEdit || canvasViewport.classList.contains('is-viewer-mode') || document.body.classList.contains('is-viewer-mode')) return;
@@ -3425,7 +3442,43 @@ document.addEventListener('DOMContentLoaded', () => {
                 dragPathInitialPoints.set(id, pathItem.points.map(pt => ({ x: pt.x, y: pt.y })));
             }
         });
+        if (e.pointerType === 'touch' && !dragPathInitialPoints.size) {
+            touchDrag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+        }
     };
+
+    // A touch drag can turn into a pinch. Move cards visually first, then
+    // commit coordinates once on release or restore them if a pinch takes over.
+    function previewTouchDrag(e) {
+        const drag = touchDrag;
+        drag.dx = Math.round((e.clientX - drag.x) / viewportScale);
+        drag.dy = Math.round((e.clientY - drag.y) / viewportScale);
+        const offset = drag.dx + 'px ' + drag.dy + 'px';
+        for (const id of dragItemInitialPositions.keys()) {
+            const node = canvasNodes.get(String(id));
+            if (node) node.style.translate = offset;
+        }
+        if (dragGroupInitialBbox && selectedElementIds.size > 1) groupSelectionBox.style.translate = offset;
+    }
+
+    function finishTouchDrag(commit) {
+        if (!touchDrag) return;
+        const { dx, dy } = touchDrag;
+        touchDrag = null;
+        groupSelectionBox.style.translate = '';
+        const find = lookupItems(activeBoardData?.elements || [], dragItemInitialPositions.size);
+        dragItemInitialPositions.forEach((start, id) => {
+            const node = canvasNodes.get(String(id));
+            if (!node) return;
+            node.style.translate = '';
+            const item = find(id);
+            if (!commit || !item) return;
+            item.x = start.x + dx;
+            item.y = start.y + dy;
+            node.style.left = item.x + 'px';
+            node.style.top = item.y + 'px';
+        });
+    }
 
     const handleElementDragMove = frameTask((e) => {
         if (!isDraggingElement || (dragItemInitialPositions.size === 0 && dragPathInitialPoints.size === 0) || !activeBoardData) return;
@@ -3474,6 +3527,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const endElementDrag = () => {
         handleElementDragMove.flush();
+        finishTouchDrag(true);
         elementsContainer.classList.remove('is-dragging-active');
         if (!isDraggingElement) return;
         isDraggingElement = false;
