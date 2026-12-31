@@ -1847,7 +1847,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Canvas Viewport Navigation (Pan & Zoom) ---
     function paintWorld() {
-        canvasWorld.style.transform = `translate(${viewportPanX}px, ${viewportPanY}px) scale(${viewportScale})`;
+        // Keep one transform throughout a gesture and at rest. Toggling
+        // will-change here discarded the board's tiles after every touch.
+        canvasWorld.style.transform = `translate3d(${viewportPanX}px, ${viewportPanY}px, 0) scale(${viewportScale})`;
     }
     const updateViewportTransform = () => {
         paintWorld();
@@ -1857,23 +1859,18 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const scheduleViewportPaint = frameTask(updateViewportTransform);
-    // Keep a single composited world while fingers move. Removing this hint
-    // afterwards lets the browser sharpen text at the new scale and free tiles.
-    let settleTimer;
+    let navigating = false;
     function beginNavigation() {
-        clearTimeout(settleTimer);
         scheduleViewportPaint.cancel();
         stopViewportAnimation();
-        canvasWorld.style.willChange = 'transform';
+        navigating = true;
         images.setMoving(true);
     }
     function settleNavigation() {
-        clearTimeout(settleTimer);
+        if (!navigating) return;
+        navigating = false;
         updateViewportTransform();
-        settleTimer = setTimeout(() => {
-            canvasWorld.style.willChange = '';
-            images.setMoving(false);
-        }, 120);
+        images.setMoving(false);
     }
     // Keep the part of the canvas being edited in view across device rotation.
     // Ignore height-only changes caused by an on-screen keyboard.
@@ -2152,7 +2149,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return true;
             }
         }
-        if (canvasWorld.style.willChange) settleNavigation();
+        settleNavigation();
         return false;
     }
 
@@ -2162,7 +2159,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isPanning = false;
         isSpacePressed = false;
         canvasViewport.classList.remove('is-panning');
-        if (canvasWorld.style.willChange) settleNavigation();
+        settleNavigation();
     }
     window.addEventListener('blur', resetNavigation);
 

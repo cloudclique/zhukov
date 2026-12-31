@@ -4,7 +4,7 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, onSnaps
 import { app, db } from "../firebase-config.js";
 import { getCachedData, setCachedData, invalidateCache, isDataEqual, registerSiteServiceWorker } from "../site-cache.js";
 import { CLOUDFLARE_WORKER_URL } from "../cloudflare-storage.js";
-import { canvasImages, canvasSource } from '/moodboard/canvas-images.f6daa25bfdcf.js?v=3';
+import { canvasImages, canvasSource } from '/moodboard/canvas-images.cb43cce53b0a.js?v=3';
 import { removeBoardFrames } from '/moodboard/pose-frames.65b05dbdd1ec.js?v=2';
 import { boardUpload } from '/moodboard/image-size.fecb9510172b.js?v=1';
 import { compactTools } from '/moodboard/compact-tools.a3806b3284e7.js?v=1';
@@ -1847,7 +1847,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Canvas Viewport Navigation (Pan & Zoom) ---
     function paintWorld() {
-        canvasWorld.style.transform = `translate(${viewportPanX}px, ${viewportPanY}px) scale(${viewportScale})`;
+        // Keep one transform throughout a gesture and at rest. Toggling
+        // will-change here discarded the board's tiles after every touch.
+        canvasWorld.style.transform = `translate3d(${viewportPanX}px, ${viewportPanY}px, 0) scale(${viewportScale})`;
     }
     const updateViewportTransform = () => {
         paintWorld();
@@ -1857,23 +1859,18 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const scheduleViewportPaint = frameTask(updateViewportTransform);
-    // Keep a single composited world while fingers move. Removing this hint
-    // afterwards lets the browser sharpen text at the new scale and free tiles.
-    let settleTimer;
+    let navigating = false;
     function beginNavigation() {
-        clearTimeout(settleTimer);
         scheduleViewportPaint.cancel();
         stopViewportAnimation();
-        canvasWorld.style.willChange = 'transform';
+        navigating = true;
         images.setMoving(true);
     }
     function settleNavigation() {
-        clearTimeout(settleTimer);
+        if (!navigating) return;
+        navigating = false;
         updateViewportTransform();
-        settleTimer = setTimeout(() => {
-            canvasWorld.style.willChange = '';
-            images.setMoving(false);
-        }, 120);
+        images.setMoving(false);
     }
     // Keep the part of the canvas being edited in view across device rotation.
     // Ignore height-only changes caused by an on-screen keyboard.
@@ -2152,7 +2149,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return true;
             }
         }
-        if (canvasWorld.style.willChange) settleNavigation();
+        settleNavigation();
         return false;
     }
 
@@ -2162,7 +2159,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isPanning = false;
         isSpacePressed = false;
         canvasViewport.classList.remove('is-panning');
-        if (canvasWorld.style.willChange) settleNavigation();
+        settleNavigation();
     }
     window.addEventListener('blur', resetNavigation);
 

@@ -31,9 +31,9 @@ export function canvasImages(viewport,auth){
         drain();
     },{root:viewport,rootMargin:'280px'});
     function drain(){
-        // Keep a single slot active during navigation so a fast swipe doesn't
-        // start a full batch of downloads and decodes for every passing row.
-        while(running<(moving?1:limit)&&queue.size){
+        // Keep a second slot available in case one external host is slow.
+        // Still avoid a full batch of decodes for every passing row.
+        while(running<(moving?2:limit)&&queue.size){
             let next;
             for(const job of queue){
                 next??=job;
@@ -42,7 +42,15 @@ export function canvasImages(viewport,auth){
             queue.delete(next);
             observer.unobserve(next.img);
             running++;
-            load(next).finally(()=>{running--;drain();});
+            // Release the slot on timeout, but keep listening for a late
+            // thumbnail failure so its original URL can still be tried.
+            let timeout;
+            const stalled=new Promise(resolve=>{timeout=setTimeout(resolve,8000);});
+            Promise.race([load(next),stalled]).finally(()=>{
+                clearTimeout(timeout);
+                running--;
+                drain();
+            });
         }
     }
     async function load(job){
@@ -54,27 +62,22 @@ export function canvasImages(viewport,auth){
             const src=frame?await readPoseFrame(board,frame,user,signal):canvasSource(url,job.thumb);
             if(signal.aborted||!src||frame&&user!==auth.currentUser)return;
             try {
-                await display(img,src);
+                img.src=src;
+                await img.decode();
             } catch (error) {
                 if (signal.aborted || frame || src===url || !url) throw error;
-                await display(img,url);
+                img.src=url;
+                await img.decode();
             }
             job.state='done';
         }catch{
             if(signal.aborted)return;
             job.state='failed';
-            if(frame&&job.retries++<2){
+            if(job.retries<(frame?2:1)){
+                job.retries++;
                 job.retry=setTimeout(()=>watch(job),job.retries*1200);
             }
         }
-    }
-    async function display(img,src) {
-        img.src=src;
-        // Do not let a stalled third-party host block all subsequent photos.
-        let timeout;
-        try {
-            await Promise.race([img.decode(),new Promise(resolve=>{timeout=setTimeout(resolve,8000);})]);
-        } finally {clearTimeout(timeout);}
     }
     function watch(job){
         clearTimeout(job.retry);
